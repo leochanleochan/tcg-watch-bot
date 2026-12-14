@@ -1,0 +1,276 @@
+"""Browser-based TCG monitor, supervised by a persistent user systemd service."""
+import argparse
+import asyncio
+from datetime import datetime, timezone
+import json
+import logging
+from pathlib import Path
+import re
+import time
+from urllib.parse import urlparse, parse_qs
+from zoneinfo import ZoneInfo
+
+import signal_client
+import discord_client
+import notifications
+import walmart_draws
+
+ROOT=Path(__file__).resolve().parent
+PRIVATE=ROOT/'.private'
+log=logging.getLogger('tcg-watch')
+PACIFIC='America/Los_Angeles'
+
+
+def utc():return datetime.now(timezone.utc).isoformat()
+
+
+def write_json(path, data):
+    temp=path.with_suffix('.tmp')
+    temp.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+    temp.chmod(0o600)
+    temp.replace(path)
+
+
+def classify(product, snapshot):
+    """Require actual purchase controls; reviews and missing controls are not signals."""
+    host=urlparse(snapshot.get('url',product['url'])).hostname or ''
+    status=snapshot.get('http')
+    top=(snapshot.get('title','')+'\n'+snapshot.get('text',''))[:14000]
+    if status in (403,429) or status and status>=500:
+        return {'state':'blocked','reason':f'http_{status}'}
+    if re.search(r'captcha|verify (?:that )?you are human|access denied|unusual traffic|pardon our interruption|robot check|robot or human|activate and hold',top,re.I):
+        return {'state':'blocked','reason':'challenge'}
+    if product['retailer']=='Costco':
+        queue=(host=='wr.costco.com' or host.endswith('.queue-it.net') or
+               re.search(r'waiting room|you are (?:now )?in (?:the |a )?(?:virtual )?(?:queue|line)|your (?:queue|place in line)|estimated wait(?:ing)? time',top,re.I))
+        if queue:
+            # Store the public event identifier, never the full redirect URL or token.
+            event=parse_qs(urlparse(snapshot.get('url','')).query).get('e',['waiting-room'])[0]
+            return {'state':'open','event':event[:150]}
+        if snapshot.get('productValid') and re.search(r'\b(unavailable|out of stock|sold out)\b',top,re.I):
+            return {'state':'closed'}
+    else:
+        if snapshot.get('thirdParty'):return {'state':'excluded','reason':'marketplace_seller'}
+        if not snapshot.get('productValid'):return {'state':'unknown','reason':'product_unrecognized'}
+        if snapshot.get('enterEnabled'):
+            return {'state':'open','event':snapshot.get('deadline') or 'drawing-entry'}
+        if re.search(r'\bdrawing (?:is )?(?:closed|ended)\b|entries (?:are )?closed',top,re.I):
+            return {'state':'closed'}
+    return {'state':'unknown','reason':'no_live_control'}
+
+
+def update_event(previous, observation, product):
+    """Do not reset notifications on unknown/loading/errors. Two closed reads rearm."""
+    previous=dict(previous)
+    previous.update(observation,checkedAt=utc())
+    if observation['state']=='closed':
+        previous['closedReads']=previous.get('closedReads',0)+1
+        if previous['closedReads']>=2:
+            previous['activeEvent']=None
+            previous['knownInitialEventSuppressed']=False
+            previous['baselineCleared']=True
+    elif observation['state']=='open':
+        previous['closedReads']=0
+        signature=observation.get('event','open')
+        active=previous.get('activeEvent')
+        if active is None:
+            previous['activeEvent']=signature
+            previous['eventGeneration']=previous.get('eventGeneration',0)+1
+            previous['detectedAt']=utc()
+            previous['signalAccepted']=False
+            previous['deliveries']={}
+            previous['deliveryErrors']={}
+            if product.get('knownEvent') and not previous.get('hasSeenEvent') and not previous.get('baselineCleared'):
+                previous['knownInitialEventSuppressed']=True
+            previous['hasSeenEvent']=True
+        elif signature!=active and signature not in ('waiting-room','drawing-entry'):
+            previous.update(activeEvent=signature,eventGeneration=previous.get('eventGeneration',0)+1,
+                            detectedAt=utc(),signalAccepted=False,knownInitialEventSuppressed=False,
+                            deliveries={},deliveryErrors={})
+    pending=(observation['state']=='open' and not previous.get('signalAccepted') and
+             not previous.get('knownInitialEventSuppressed'))
+    return previous,pending
+
+
+SNAPSHOT_JS=r'''() => {
+ const root=document.querySelector('main,[role="main"]')||document.body;
+ const h1=document.querySelector('h1')?.innerText||'';
+ const full=root.innerText||'';
+ const text=full.split(/(?:About this item|Product Details|Find alternative|Guests also viewed|Q&A)\s*\n/)[0];
+ const boundary=[...root.querySelectorAll('h2,h3,h4,[role="heading"]')].find(h=>
+   /^(?:About this item|Product Details|Find alternative|Guests also viewed|Q&A)$/i.test(h.innerText.trim()));
+ const enter=[...root.querySelectorAll('button,[role="button"]')].some(b=>
+   boundary && (b.compareDocumentPosition(boundary)&Node.DOCUMENT_POSITION_FOLLOWING) &&
+   /^enter (?:the )?drawing$/i.test((b.innerText||b.getAttribute('aria-label')||'').trim()) &&
+   !b.disabled && b.getAttribute('aria-disabled')!=='true' && b.getClientRects().length>0 &&
+   getComputedStyle(b).visibility!=='hidden');
+ return {title:document.title,text,h1,enterEnabled:enter,
+   thirdParty:/sold (?:&|and) shipped by|Target Plus.*Partner/i.test(text),
+   deadline:(text.match(/(?:enter by|entries close|drawing closes)[^\n]{0,100}/i)||[])[0]||''};
+}'''
+
+
+class Monitor:
+    def __init__(self, once=False):
+        self.config=json.loads((ROOT/'catalog.json').read_text(encoding='utf-8'))
+        self.catalog=self.config['products']
+        self.once=once
+        PRIVATE.mkdir(mode=0o700,exist_ok=True)
+        PRIVATE.chmod(0o700)
+        try:self.state=json.loads((PRIVATE/'state.json').read_text())
+        except (OSError,ValueError):self.state={'products':{},'backoff':{}}
+        self.retained={}
+        self.semaphore=asyncio.Semaphore(3)
+
+    def checkpoint(self):
+        write_json(PRIVATE/'state.json',self.state)
+
+    async def inspect(self, context, product):
+        key=product['retailer']+':'+product['id']
+        host=urlparse(product['url']).hostname
+        if self.state['backoff'].get(host,0)>time.time():
+            return {'state':'deferred','reason':'host_backoff'}
+        page=self.retained.get(key)
+        retain=page is not None
+        try:
+            if page is None:
+                page=await context.new_page()
+                response=await page.goto(product['url'],wait_until='domcontentloaded',timeout=25000)
+                status=response.status if response else None
+                if status in (403,429) or status and status>=500:
+                    self.state['backoff'][host]=time.time()+900
+                    return {'state':'blocked','reason':f'http_{status}'}
+                await page.wait_for_timeout(3500)
+            else:status=None
+            snapshot=await page.evaluate(SNAPSHOT_JS)
+            snapshot.update(http=status,url=page.url)
+            expected=re.search(r'(?:/A-|/)(\d+)(?:\.html)?$',urlparse(product['url']).path)
+            if not expected:expected=re.search(r'product\.(\d+)\.html$',urlparse(product['url']).path)
+            same_product=bool(expected and expected.group(1) in urlparse(page.url).path)
+            snapshot['productValid']=same_product and bool(re.search(r'pok[eé]mon|one piece',snapshot['h1'],re.I))
+            observation=classify(product,snapshot)
+            if observation['state']=='blocked':self.state['backoff'][host]=time.time()+900
+            if product['retailer']=='Costco' and observation['state']=='open':
+                # Keep the detected waiting-room tab intact; never click or reload it.
+                self.retained[key]=page;retain=True
+            elif retain and observation['state']=='closed':
+                self.retained.pop(key,None);retain=False
+            return observation
+        except Exception as error:
+            # Exception text can contain redirected URLs/tokens, so only log the type.
+            return {'state':'error','reason':type(error).__name__}
+        finally:
+            if page is not None and not retain:await page.close()
+
+    async def process(self, context, product):
+        async with self.semaphore:
+            observation=await self.inspect(context,product)
+            key=product['retailer']+':'+product['id']
+            current,pending=update_event(self.state['products'].get(key,{}),observation,product)
+            self.state['products'][key]=current
+            self.checkpoint()
+            pending=(observation['state']=='open' and not current.get('knownInitialEventSuppressed'))
+            if pending and notifications.activated() and notifications.clients() and not self.once:
+                label='waiting room detected' if product['retailer']=='Costco' else 'drawing entry detected'
+                stamp=datetime.now(ZoneInfo(PACIFIC)).strftime('%b %d, %Y %I:%M %p %Z')
+                message=f"{product['retailer']} {label}\n\n{product['name']}\n{product['url']}\n\nChecked: {stamp}\n"
+                if product['retailer']=='Target' and current.get('event')!='drawing-entry':
+                    message+='Entry details: '+current.get('event','')+'\n'
+                message+='Open the product page to join or enter. Entry does not guarantee selection or stock.'
+                await notifications.deliver_pending(current,message)
+                current['signalAccepted']=current.get('deliveries',{}).get('signal',{}).get('accepted',False)
+                log.info('Delivery state for %s: accepted=%s errors=%s',key,
+                         list(current.get('deliveries',{})),list(current.get('deliveryErrors',{})))
+                self.checkpoint()
+
+    async def discover(self, context):
+        if self.state['backoff'].get('www.target.com',0)>time.time():return
+        known={p['id'] for p in self.catalog if p['retailer']=='Target'}
+        candidates=[]
+        for url in self.config.get('discoveryUrls',[]):
+            page=await context.new_page()
+            try:
+                response=await page.goto(url,wait_until='domcontentloaded',timeout=25000)
+                if response and response.status in (403,429):
+                    self.state['backoff']['www.target.com']=time.time()+900
+                    break
+                await page.wait_for_timeout(2500)
+                links=await page.locator('a[href*="/p/"]').evaluate_all('(as)=>as.map(a=>({url:a.href,name:a.innerText||a.getAttribute("aria-label")||""}))')
+                for link in links:
+                    parsed=urlparse(link['url']);match=re.search(r'/A-(\d+)',parsed.path)
+                    if parsed.hostname!='www.target.com' or not match:continue
+                    id=match.group(1);name=link['name'].strip()
+                    if id in known or not re.search(r'pok[eé]mon|one piece',name,re.I):continue
+                    if not re.search(r'card game|tcg|booster|trainer box|premium collection|illustration box|knock out collection|ex box',name,re.I):continue
+                    known.add(id)
+                    candidates.append({'id':id,'name':name[:200],'url':f'https://www.target.com/p/-/A-{id}',
+                                       'retailer':'Target','candidate':True})
+            except Exception as e:log.info('Discovery unavailable (%s)',type(e).__name__)
+            finally:await page.close()
+        # Candidates are checked for product identity and marketplace seller before alerting.
+        self.catalog.extend(candidates[:20])
+        if candidates:
+            self.config['products']=self.catalog
+            write_json(ROOT/'catalog.json',self.config)
+            log.info('Added %d discovery candidates',min(len(candidates),20))
+
+    async def check_walmart(self,context):
+        if not self.config.get('walmartDrawHub'):return
+        current=self.state.setdefault('walmartHub',{'products':{}})
+        current.setdefault('products',{})
+        if self.state['backoff'].get('www.walmart.com',0)>time.time():
+            current.update(status='deferred',reason='host_backoff',checkedAt=utc())
+            return
+        now=datetime.now(timezone.utc)
+        result=await walmart_draws.inspect_hub(context,now)
+        current.update(status=result['status'],reason=result.get('reason'),checkedAt=utc())
+        if result['status']=='blocked':self.state['backoff']['www.walmart.com']=time.time()+900
+        for item in result['items']:
+            previous=current['products'].get(item['id'],{})
+            if item.get('event') and previous.get('event')!=item['event']:
+                previous={'stages':{}}
+            previous.update(item,checkedAt=utc())
+            current['products'][item['id']]=previous
+            if item['state'] not in ('open','upcoming') or self.once or not notifications.activated():continue
+            stage=previous.setdefault('stages',{}).setdefault(item['state'],{})
+            label='drawing entry window open' if item['state']=='open' else 'upcoming drawing listed'
+            start=datetime.fromisoformat(item['start']).astimezone(ZoneInfo(PACIFIC))
+            end=datetime.fromisoformat(item['end']).astimezone(ZoneInfo(PACIFIC))
+            window=start.strftime('%b %d, %Y %I:%M %p')+' – '+end.strftime('%b %d, %Y %I:%M %p %Z')
+            message=(f"Walmart {label}\n\n{item['name']}\n{item['url']}\n\nEntry window: {window}\n"
+                     f"Checked: {now.astimezone(ZoneInfo(PACIFIC)).strftime('%b %d, %Y %I:%M %p %Z')}\n\n"
+                     'Review the drawing rules before entering. Walmart may automatically place and charge an order if you enter and are selected. The monitor does not enter for you.')
+            await notifications.deliver_pending(stage,message)
+        self.checkpoint()
+
+    async def run(self):
+        from playwright.async_api import async_playwright
+        async with async_playwright() as playwright:
+            context=await playwright.chromium.launch_persistent_context(str(PRIVATE/'browser'),headless=True)
+            try:
+                while True:
+                    start=time.time()
+                    self.state['cycleStartedAt']=utc();self.checkpoint()
+                    await self.check_walmart(context)
+                    await self.discover(context)
+                    await asyncio.gather(*(self.process(context,p) for p in self.catalog))
+                    counts={}
+                    for item in self.state['products'].values():counts[item['state']]=counts.get(item['state'],0)+1
+                    self.state['lastCycleFinishedAt']=utc();self.checkpoint()
+                    write_json(ROOT/'health.json',{'checkedAt':utc(),'catalogCount':len(self.catalog),
+                        'counts':counts,'signalReady':signal_client.ready(),'discordReady':discord_client.ready(),
+                        'deliveryActivated':notifications.activated(),
+                        'walmart':{key:value for key,value in self.state.get('walmartHub',{}).items() if key!='products'},
+                        'limitations':'Unrecognized, signed-out, challenged and rate-limited pages remain unverified; no bypass or automatic entry.',
+                        'intervalSeconds':self.config.get('intervalSeconds',300)})
+                    log.info('Cycle complete: %s',json.dumps(counts))
+                    if self.once:break
+                    await asyncio.sleep(max(5,self.config.get('intervalSeconds',300)-(time.time()-start)))
+            finally:await context.close()
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser();parser.add_argument('--once',action='store_true')
+    args=parser.parse_args()
+    logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
+    asyncio.run(Monitor(once=args.once).run())

@@ -1,0 +1,373 @@
+{
+  "intervalSeconds": 300,
+  "discoveryUrls": [
+    "https://www.target.com/s?searchTerm=pokemon+trading+cards",
+    "https://www.target.com/s?searchTerm=one+piece+trading+cards"
+  ],
+  "walmartDrawHub": "https://www.walmart.com/shop/collectibles/draw",
+  "products": [
+    {
+      "id": "4201063569",
+      "name": "30th Celebration · Ultra-Premium Collection, 2-pack Day & Night Bundle",
+      "url": "https://www.costco.com/pokmon-tcg-30th-celebration-ultra-premium-collection-2-pack-day--night-bundle.product.4201063569.html",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "2007495",
+      "name": "Ascended Heroes · Mini Tins + Promo Cards, 2-pack",
+      "url": "https://www.costco.com/p/-/4201046749",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "2007497",
+      "name": "30th Celebration · Elite Trainer Box + Booster Bundle, 2-pack",
+      "url": "https://www.costco.com/p/-/2007497",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "2007493",
+      "name": "Perfect Order · Elite Trainer Box + Booster Bundle, 2-pack",
+      "url": "https://www.costco.com/p/-/2007493",
+      "retailer": "Costco",
+      "knownEvent": true
+    },
+    {
+      "id": "1839128",
+      "name": "Paldean Fates · 5 Mini Tins + 4 Promo Cards",
+      "url": "https://www.costco.com/p/-/4000297876",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "1839130",
+      "name": "Scarlet & Violet 151 · 5 Mini Tins",
+      "url": "https://www.costco.com/p/-/1839130",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "1901714",
+      "name": "Paldea Partners · 3 Tins",
+      "url": "https://www.costco.com/p/-/4000352232",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "2351575",
+      "name": "Galar Powers · 5 Mini Tins + 4 Promo Cards",
+      "url": "https://www.costco.com/p/-/4000092045",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "2351568",
+      "name": "Galar Pals · 5 Mini Tins + 4 Promo Cards",
+      "url": "https://www.costco.com/p/-/4000092043",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "2351582",
+      "name": "Sinnoh Stars · 5 Mini Tins + 4 Promo Cards",
+      "url": "https://www.costco.com/p/-/2351582",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "4540887",
+      "name": "Collector’s Chest + Poké Ball + Premier Ball + Eevee Promos",
+      "url": "https://www.costco.com/p/-/100791445",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "3540887",
+      "name": "Collector’s Chest + Great Ball + Ultra Ball + Eevee Promos",
+      "url": "https://www.costco.com/p/-/100791463",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "1458465",
+      "name": "Poké Ball · Ultra Dive Set, 3-pack",
+      "url": "https://www.costco.com/p/-/100681054",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "2351599",
+      "name": "V Tins · Pikachu, Eternatus, Eevee & Tyranitar, 4-pack",
+      "url": "https://www.costco.com/p/-/4000037780",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "2272703",
+      "name": "Collector’s Edition · Purple Tins, 3-pack",
+      "url": "https://www.costco.com/p/-/100507897",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "1739847",
+      "name": "Scarlet & Violet · Miraidon & Koraidon V-Tin + Window Tin",
+      "url": "https://www.costco.com/p/-/4000255266",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "2351667",
+      "name": "Evolving Skies · Elite Trainer Box + Vaporeon Window Tin",
+      "url": "https://www.costco.com/p/-/100983804",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "1012438501",
+      "name": "One Piece Shanks/Benn Beckman Illustration Box IB-10",
+      "url": "https://www.target.com/p/one-piece-card-game-shanks-benn-beckman-illustration-box-ib-10/-/A-1012438501",
+      "userReportedDrawingDate": "2026-12-11",
+      "retailer": "Target",
+      "knownEvent": true
+    },
+    {
+      "id": "1012438500",
+      "name": "One Piece Sanji/Charlotte Pudding Illustration Box IB-09",
+      "url": "https://www.target.com/p/one-piece-card-game-vinsmoke-sanji-charlotte-pudding-illustration-box-ib-09/-/A-1012438500",
+      "userReportedDrawingDate": "2026-12-11",
+      "retailer": "Target",
+      "knownEvent": true
+    },
+    {
+      "id": "1010892068",
+      "name": "30th Celebration Sylveon ex Box",
+      "url": "https://www.target.com/p/-/A-1010892068",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012422107",
+      "name": "30th Celebration Mini Tin, styles vary",
+      "url": "https://www.target.com/p/-/A-1012422107",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012470483",
+      "name": "30th Celebration Tin 4-pack, Sylveon or Greninja",
+      "url": "https://www.target.com/p/-/A-1012470483",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "95082118",
+      "name": "Ascended Heroes Elite Trainer Box",
+      "url": "https://www.target.com/p/-/A-95082118",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1013166573",
+      "name": "Delta Reign Three-Booster Blister",
+      "url": "https://www.target.com/p/-/A-1013166573",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "95120822",
+      "name": "Ascended Heroes Tech Sticker Collection, Gastly",
+      "url": "https://www.target.com/p/-/A-95120822",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1007935778",
+      "name": "Ascended Heroes Tech Sticker, Charmander",
+      "url": "https://www.target.com/p/-/A-1007935778",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1011385025",
+      "name": "Hop’s Zacian ex Box",
+      "url": "https://www.target.com/p/-/A-1011385025",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "94300082",
+      "name": "Destined Rivals Three-Booster Blister, Kangaskhan",
+      "url": "https://www.target.com/p/-/A-94300082",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1011407490",
+      "name": "30th Celebration Booster Bundle Box",
+      "url": "https://www.target.com/p/-/A-1011407490",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1013645543",
+      "name": "Unova Heavy Hitters Premium Collection",
+      "url": "https://www.target.com/p/-/A-1013645543",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1010892074",
+      "name": "30th Celebration Binder Collection",
+      "url": "https://www.target.com/p/-/A-1010892074",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "95230445",
+      "name": "Perfect Order Elite Trainer Box",
+      "url": "https://www.target.com/p/-/A-95230445",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "94681790",
+      "name": "Charizard X ex Ultra-Premium Collection",
+      "url": "https://www.target.com/p/-/A-94681790",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1013166578",
+      "name": "Delta Reign Booster Bundle",
+      "url": "https://www.target.com/p/-/A-1013166578",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012850570",
+      "name": "30th Celebration Ultra-Premium Collection, Day",
+      "url": "https://www.target.com/p/-/A-1012850570",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012850573",
+      "name": "30th Celebration Figure Collection, Mewtwo",
+      "url": "https://www.target.com/p/-/A-1012850573",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012850572",
+      "name": "30th Celebration Ultra-Premium Collection, Night",
+      "url": "https://www.target.com/p/-/A-1012850572",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012793603",
+      "name": "30th Celebration Figure Collection, Mew",
+      "url": "https://www.target.com/p/-/A-1012793603",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012944747",
+      "name": "Mega Forces Tin, Zeraora ex",
+      "url": "https://www.target.com/p/-/A-1012944747",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012663804",
+      "name": "30th Celebration Ditto Premium Collection",
+      "url": "https://www.target.com/p/-/A-1012663804",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012663800",
+      "name": "Cynthia’s Garchomp ex Premium Collection",
+      "url": "https://www.target.com/p/-/A-1012663800",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012663801",
+      "name": "Iono’s Bellibolt ex Premium Collection",
+      "url": "https://www.target.com/p/-/A-1012663801",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012944748",
+      "name": "Mega Forces Tin, Dragonite ex",
+      "url": "https://www.target.com/p/-/A-1012944748",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012944745",
+      "name": "Mega Forces Tin, Darkrai ex",
+      "url": "https://www.target.com/p/-/A-1012944745",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012793604",
+      "name": "Delta Reign Elite Trainer Box",
+      "url": "https://www.target.com/p/-/A-1012793604",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1013166576",
+      "name": "Delta Reign Booster Display",
+      "url": "https://www.target.com/p/-/A-1013166576",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "95163306",
+      "name": "Ascended Heroes Mega Feraligatr ex Box",
+      "url": "https://www.target.com/p/-/A-95163306",
+      "drawingEvidence": "Reported by community on December 11, 2026; current entry status not independently verified.",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1010892065",
+      "name": "30th Celebration Greninja ex Box",
+      "url": "https://www.target.com/p/-/A-1010892065",
+      "drawingEvidence": "Reported by community on December 11, 2026; current entry status not independently verified.",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "94411686",
+      "name": "Charizard ex Special Collection",
+      "url": "https://www.target.com/p/-/A-94411686",
+      "drawingEvidence": "Reported by community on December 11, 2026; current entry status not independently verified.",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1010892070",
+      "name": "30th Celebration Knock Out Collection",
+      "url": "https://www.target.com/p/-/A-1010892070",
+      "drawingEvidence": "Reported by community on December 11, 2026; current entry status not independently verified.",
+      "retailer": "Target",
+      "knownEvent": false
+    },
+    {
+      "id": "1012363468",
+      "name": "One Piece Heroines Gift Collection",
+      "url": "https://www.target.com/p/-/A-1012363468",
+      "retailer": "Target",
+      "knownEvent": false
+    }
+  ]
+}

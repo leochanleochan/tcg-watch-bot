@@ -1,0 +1,39 @@
+# Credentials, linked accounts, and browser sessions
+**/.private/
+**/signal-account/
+**/browser/
+.env
+.env.*
+!.env.example
+*webhook*.txt
+*webhook*.json
+delivery.json
+discord.json
+activation.json
+signal-link*.png
+link-status.json
+
+# Installed dependencies and generated binaries
+**/.venv/
+**/runtime/
+**/node_modules/
+**/__pycache__/
+*.py[cod]
+*.whl
+*.tar.gz
+*.zip
+
+# Machine-specific status and observations
+monitor-state.json
+target-monitor-state.json
+**/health.json
+**/migration-status.json
+*.log
+*.sqlite*
+*.db
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

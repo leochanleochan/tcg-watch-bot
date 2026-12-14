@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Costco Pokémon Watch",
+  "version": "1.0.1",
+  "description": "Watch Costco Pokémon listings and send stock or queue alerts to your Android phone through ntfy.",
+  "permissions": ["storage", "alarms", "tabs"],
+  "host_permissions": ["https://www.costco.com/*", "https://wr.costco.com/*", "https://*.queue-it.net/*", "https://ntfy.sh/*"],
+  "background": {"service_worker": "background.js", "type": "module"},
+  "action": {"default_title": "Open Pokémon Watch"},
+  "content_scripts": [{"matches": ["https://www.costco.com/*", "https://wr.costco.com/*", "https://*.queue-it.net/*"], "js": ["detect.js", "content.js"], "run_at": "document_idle"}]
+}

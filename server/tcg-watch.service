@@ -1,0 +1,17 @@
+[Unit]
+Description=Costco and Target TCG waiting-room and drawing monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/apps/pokemon-tcg-watch
+ExecStart=%h/apps/pokemon-tcg-watch/.venv/bin/python monitor.py
+Restart=on-failure
+RestartSec=30
+UMask=0077
+NoNewPrivileges=true
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
