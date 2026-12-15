@@ -430,7 +430,9 @@ class Monitor:
             return set(health.get('priorityProductIds',[]))
         reports,sources=await costco_reports.check(now)
         watched={}
-        if not self.config.get('costcoDiscoveryEnabled',True):
+        focused=(self.config.get('costcoReportTriggeredOnly',False) or
+                 not self.config.get('costcoDiscoveryEnabled',True))
+        if focused:
             for product in self.catalog:
                 if product['retailer']!='Costco':
                     continue
@@ -441,7 +443,7 @@ class Monitor:
             reports=[report for report in reports if report['id'] in watched]
         health.update(checkedAt=utc(),nextCheckAt=now.timestamp()+costco_reports.INTERVAL_SECONDS,
                       sources=sources,reportedQueues=len(reports))
-        if not self.config.get('costcoDiscoveryEnabled',True):
+        if focused:
             priorities={watched[report['id']] for report in reports}
             health['priorityProductIds']=sorted(priorities)
             self.checkpoint()
@@ -499,9 +501,14 @@ class Monitor:
 
     async def check_cycle(self,context):
         delay=self.config.get('costcoItemDelaySeconds',0)
-        if delay:
+        report_triggered=self.config.get('costcoReportTriggeredOnly',False)
+        if delay or report_triggered:
             costco=[p for p in self.catalog if p['retailer']=='Costco']
-            if not self.config.get('costcoDiscoveryEnabled',True):
+            if report_triggered:
+                reported=await self.check_costco_reports()
+                costco=[p for p in costco if p['id'] in reported]
+                self.state['costcoCoverage']={'state':'report_triggered'}
+            elif not self.config.get('costcoDiscoveryEnabled',True):
                 priorities=await self.check_costco_reports()
                 costco.sort(key=lambda p:p['id'] not in priorities)
             for index,product in enumerate(costco):
@@ -511,12 +518,13 @@ class Monitor:
             await asyncio.gather(*(self.process(context,p) for p in self.catalog if p['retailer']!='Costco'))
         else:
             await asyncio.gather(*(self.process(context,p) for p in self.catalog))
-        if self.config.get('costcoDiscoveryEnabled',True):
+        if not report_triggered and self.config.get('costcoDiscoveryEnabled',True):
             added=await self.discover_costco(context)
             await asyncio.gather(*(self.process(context,p) for p in added))
         else:
             self.state['costcoDiscovery']={'state':'disabled','scope':'focused_watch_list'}
-        await self.report_costco_coverage()
+        if not report_triggered:
+            await self.report_costco_coverage()
         target_added=await self.discover(context)
         await asyncio.gather(*(self.process(context,p) for p in target_added))
         await self.check_walmart(context)
@@ -530,7 +538,8 @@ class Monitor:
                     start=time.time()
                     self.state['cycleStartedAt']=utc();self.checkpoint()
                     await self.check_cycle(context)
-                    if self.config.get('costcoDiscoveryEnabled',True):
+                    if (not self.config.get('costcoReportTriggeredOnly',False) and
+                            self.config.get('costcoDiscoveryEnabled',True)):
                         await self.check_costco_reports()
                     await self.check_bandai(context)
                     counts={}

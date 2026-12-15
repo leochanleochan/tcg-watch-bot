@@ -4,7 +4,7 @@ Monitor Costco waiting rooms and Target/Walmart drawing opportunities for Pokemo
 
 ## Features
 
-- Costco: discover additional Pokemon card listings through public searches about every five minutes, follow available result-page links within a per-cycle budget, and check saved and newly discovered products for waiting-room redirects. This is limited search coverage, not a scan of every Costco page.
+- Costco: check Restockd about every five minutes for queue reports for the three watched Pokémon products. A report triggers a direct Costco verification attempt before any queue alert.
 - Target: search for new Pokemon TCG and One Piece TCG candidates every 10 minutes and check candidates for enabled drawing-entry controls in the same cycle. Saved products are checked about every five minutes.
 - Target drawing reports: a separate server timer checks public Pokemon and One Piece drawing reports every 10 minutes and sends clearly labeled reported-open alerts with per-channel deduplication. These reports supplement direct checks and can lag Target.
 - Walmart: watch the collectibles drawing hub for upcoming entry windows and openings. Closed sections and results dates do not trigger entry alerts.

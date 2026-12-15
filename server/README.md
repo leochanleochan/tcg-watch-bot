@@ -40,11 +40,11 @@ During migration, automatic server delivery is gated off even after an individua
 
 ## Costco discovery and coverage
 
-The current server catalog focuses on three Costco Pokémon products. It checks them sequentially on the five-minute cycle, leaving ten seconds between direct product checks. General Costco discovery is disabled for this focused list. Restockd reports prioritize those products, including alternate item numbers. Costco must confirm the queue directly before the service sends an alert.
+The current server catalog follows three Costco Pokémon products through Restockd. Every five minutes, recent queue reports for these products, including alternate item numbers, trigger direct Costco verification. If several products are reported, direct checks are ten seconds apart. Discord and Signal alerts require a confirmed Costco queue. The service respects Costco backoff during verification.
 
 The Costco discovery pass also searches for `pokemon 30th anniversary` and reads the visible product suggestions from the search box when available. Suggested products are checked for a queue in the same way as listings from the results page.
 
-The server also checks the Restockd Pokémon feed and page 4 about every five minutes for recent Costco U.S. queue reports. These alerts identify Restockd as the source and require a direct Costco product link. Reports older than 90 minutes, sold-out updates, and warehouse-only posts do not send alerts. The public feed may lag the live Costco queue.
+The server reads the Restockd Pokémon feed and page 4. Reports older than 90 minutes, sold-out updates, and warehouse-only posts do not trigger verification. The public feed may lag the live Costco queue.
 
 Watched product checks run before Walmart and search discovery. Already retained waiting-room tabs are inspected without navigating or refreshing, even while the product host is in backoff.
 

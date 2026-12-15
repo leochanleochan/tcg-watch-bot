@@ -1,6 +1,7 @@
 {
   "intervalSeconds": 300,
   "costcoDiscoveryEnabled": false,
+  "costcoReportTriggeredOnly": true,
   "costcoItemDelaySeconds": 10,
   "targetDiscoveryIntervalSeconds": 600,
   "discoveryUrls": [

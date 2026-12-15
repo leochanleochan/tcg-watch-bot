@@ -197,6 +197,24 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await subject.check_costco_reports(),{'123'})
         send.assert_not_awaited()
 
+    async def test_report_triggered_mode_only_visits_reported_costco_products(self):
+        subject=self.make_monitor()
+        subject.config={'costcoReportTriggeredOnly':True,'costcoItemDelaySeconds':10}
+        subject.state['backoff']={}
+        subject.catalog.extend([{'id':'456','retailer':'Costco'},{'id':'789','retailer':'Target'}])
+        subject.check_costco_reports=AsyncMock(side_effect=[set(),{'456'}])
+        subject.process=AsyncMock()
+        subject.discover_costco=AsyncMock()
+        subject.report_costco_coverage=AsyncMock()
+        subject.discover=AsyncMock(return_value=[])
+        subject.check_walmart=AsyncMock()
+        for expected in (['789'],['456','789']):
+            subject.process.reset_mock()
+            await subject.check_cycle(None)
+            self.assertEqual([call.args[1]['id'] for call in subject.process.await_args_list],expected)
+        subject.discover_costco.assert_not_called()
+        subject.report_costco_coverage.assert_not_called()
+
     async def test_later_search_pages_resume_after_per_cycle_budget(self):
         subject=self.make_monitor();subject.config={'products':subject.catalog}
         subject.state['backoff']={}
