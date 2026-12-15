@@ -40,6 +40,8 @@ During migration, automatic server delivery is gated off even after an individua
 
 ## Costco discovery and coverage
 
+The server also checks the Restockd Pokémon feed and page 4 about every five minutes for recent Costco U.S. queue reports. These alerts identify Restockd as the source and require a direct Costco product link. Reports older than 90 minutes, sold-out updates, and warehouse-only posts do not send alerts. The public feed may lag the live Costco queue.
+
 Watched product checks run before Walmart and search discovery. Already retained waiting-room tabs are inspected without navigating or refreshing, even while the product host is in backoff.
 
 Public Costco searches for Pokemon and Pokemon cards are attempted every five minutes, when Costco is outside backoff. The scanner follows available next-page links for those searches, with a budget of six result pages per cycle. Remaining pages resume on subsequent cycles. Matching Costco card-product links are added to the local catalog with query strings removed, and checked for a waiting room in the same cycle. A search result alone never triggers a waiting-room alert. Empty or unloaded results are marked unverified, not proof that no waiting rooms exist.

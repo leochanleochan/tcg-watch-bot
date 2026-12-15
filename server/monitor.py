@@ -16,6 +16,7 @@ import notifications
 import walmart_draws
 import walmart_reports
 import costco_discovery
+import costco_reports
 
 ROOT=Path(__file__).resolve().parent
 PRIVATE=ROOT/'.private'
@@ -412,6 +413,37 @@ class Monitor:
                 self.checkpoint()
         self.checkpoint()
 
+    async def check_costco_reports(self):
+        now=datetime.now(timezone.utc)
+        health=self.state.setdefault('costcoReports',{})
+        if now.timestamp()<health.get('nextCheckAt',0):
+            return
+        reports,sources=await costco_reports.check(now)
+        health.update(checkedAt=utc(),nextCheckAt=now.timestamp()+costco_reports.INTERVAL_SECONDS,
+                      sources=sources,reportedQueues=len(reports))
+        receipts=self.state.setdefault('costcoReportReceipts',{})
+        # Keep the retry history longer than the report freshness window.
+        for key,event in list(receipts.items()):
+            if event['postedAt']<now.timestamp()-86400:
+                del receipts[key]
+        if not self.once and notifications.activated():
+            for report in reports:
+                key=f"{report['id']}|{report['posted'].isoformat()}"
+                event=receipts.setdefault(key,{'postedAt':report['posted'].timestamp()})
+                direct=self.state['products'].get('Costco:'+report['id'],{})
+                detected=direct.get('detectedAt')
+                if direct.get('state')=='open' and detected and abs(
+                        datetime.fromisoformat(detected)-report['posted'])<=costco_reports.MAX_AGE:
+                    for channel,receipt in direct.get('deliveries',{}).items():
+                        if receipt.get('accepted'):
+                            event.setdefault('deliveries',{}).setdefault(channel,receipt)
+                message=(f"Costco Pokémon queue — reported by Restockd\n\n{report['name']}\n"
+                         f"{report['url']}\n\nCheck Costco for current queue and stock status.\n"
+                         f"Source: {costco_reports.FEED}")
+                await notifications.deliver_pending(event,message)
+                self.checkpoint()
+        self.checkpoint()
+
     async def check_cycle(self,context):
         await asyncio.gather(*(self.process(context,p) for p in self.catalog))
         added=await self.discover_costco(context)
@@ -431,6 +463,7 @@ class Monitor:
                     start=time.time()
                     self.state['cycleStartedAt']=utc();self.checkpoint()
                     await self.check_cycle(context)
+                    await self.check_costco_reports()
                     counts={}
                     for item in self.state['products'].values():counts[item['state']]=counts.get(item['state'],0)+1
                     self.state['lastCycleFinishedAt']=utc();self.checkpoint()
@@ -439,6 +472,7 @@ class Monitor:
                         'deliveryActivated':notifications.activated(),
                         'costcoCoverage':self.state.get('costcoCoverage',{}),
                         'costcoDiscovery':self.state.get('costcoDiscovery',{}),
+                        'costcoReports':self.state.get('costcoReports',{}),
                         'targetDiscovery':self.state.get('targetDiscovery',{}),
                         'walmart':{key:value for key,value in self.state.get('walmartHub',{}).items() if key not in ('products','reportReceipts')},
                         'limitations':'Unrecognized, signed-out, challenged and rate-limited pages remain unverified; no bypass or automatic entry.',

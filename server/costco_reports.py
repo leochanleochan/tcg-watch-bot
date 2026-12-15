@@ -1,0 +1,71 @@
+"""Read public Restockd reports for recent Costco U.S. Pokémon queues."""
+import asyncio
+from datetime import datetime, timedelta
+import re
+from urllib.parse import urlparse
+
+from target_reports import Document, fetch
+
+FEED = 'https://restockd.app/brands/pokemon'
+SOURCES = (FEED, FEED + '?page=4')
+INTERVAL_SECONDS = 300
+MAX_AGE = timedelta(minutes=90)
+CLOSED = r'\bsold\s*out\b|\b(?:OOS|out of stock|event (?:has )?ended|queue (?:is )?closed)\b'
+LIVE = (r'\b(?:enter|join) (?:the )?(?:queue|waiting room)\b|'
+        r'\b(?:queue|waiting room) (?:is )?(?:up|live|open|started|opened)\b')
+
+
+def parse_reports(html, now):
+    root = Document(html).root
+    if not any(n.tag == 'h1' and 'Pokemon Restock Alerts' in n.text() for n in root.walk()):
+        raise ValueError('Unrecognized Restockd feed')
+    posts = {}
+    for card in root.walk():
+        children = [n for n in card.children if hasattr(n, 'tag')]
+        timestamp = next((n.attrs.get('datetime') for n in children if n.tag == 'time'), None)
+        heading = next((n.text().strip() for n in children if n.tag == 'p'), '')
+        if not timestamp or not re.search(r'\bCostco\b', heading, re.I):
+            continue
+        try:
+            posted = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+        except ValueError:
+            continue
+        if posted.tzinfo is None or not timedelta(0) <= now-posted <= MAX_AGE:
+            continue
+        body = ' '.join(card.text().split())
+        if re.search(r'\b(?:in-store|warehouse only|expected|rumou?r|might|possibly)\b', heading, re.I):
+            continue
+        for node in card.walk():
+            if node.tag != 'a':
+                continue
+            url = urlparse(node.attrs.get('href') or '')
+            item = re.fullmatch(r'/p/(?:[^?#]*/)?(\d+)/?|/[^/]*\.product\.(\d+)\.html', url.path)
+            if url.scheme != 'https' or url.netloc not in ('www.costco.com', 'costco.com') or not item:
+                continue
+            item_id = next(i for i in item.groups() if i)
+            active = bool(re.search(LIVE, body, re.I)) and not re.search(CLOSED, body, re.I)
+            candidate = {'id': item_id, 'name': ' '.join(heading.split())[:220], 'posted': posted,
+                         'url': 'https://www.costco.com' + url.path, 'active': active}
+            previous = posts.get(item_id)
+            if previous is None or posted > previous['posted'] or (posted == previous['posted'] and not active):
+                posts[item_id] = candidate
+    return posts
+
+
+async def check(now):
+    async def read(source):
+        try:
+            return parse_reports(await asyncio.to_thread(fetch, source), now), 'checked'
+        except Exception as error:
+            return {}, type(error).__name__
+
+    results = await asyncio.gather(*(read(source) for source in SOURCES))
+    posts = {}
+    for candidates, _ in results:
+        for item_id, report in candidates.items():
+            old = posts.get(item_id)
+            if old is None or report['posted'] > old['posted'] or (
+                    report['posted'] == old['posted'] and not report['active']):
+                posts[item_id] = report
+    return [r for r in posts.values() if r['active']], {
+        source: result[1] for source, result in zip(SOURCES, results)}

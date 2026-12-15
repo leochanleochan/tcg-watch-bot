@@ -1,0 +1,29 @@
+from datetime import datetime, timezone
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from costco_reports import parse_reports
+
+NOW = datetime(2026, 12, 15, 18, tzinfo=timezone.utc)
+POST = ('<div><time datetime="2026-12-15T17:45:00Z">Dec 15</time>'
+        '<p>Costco Pokémon Elite Trainer Box</p>'
+        '<p>Enter Queue: <a href="https://www.costco.com/p/-/2007497?tracking=1">Costco</a></p>'
+        '<p>Queue started</p></div>')
+PAGE = '<h1>Pokemon Restock Alerts and Stock Tracker</h1>'
+
+
+class CostcoReportTests(unittest.TestCase):
+    def test_fresh_queue_links_directly_to_costco(self):
+        item = parse_reports(PAGE + POST, NOW)['2007497']
+        self.assertTrue(item['active'])
+        self.assertEqual(item['url'], 'https://www.costco.com/p/-/2007497')
+
+    def test_later_sold_out_update_supersedes_earlier_open_report(self):
+        closed = POST.replace('17:45', '17:55').replace('Queue started', 'SOLD OUT')
+        self.assertFalse(parse_reports(PAGE + POST + closed, NOW)['2007497']['active'])
+
+    def test_old_reports_and_foreign_stores_are_ignored(self):
+        self.assertEqual(parse_reports(PAGE + POST.replace('17:45', '15:45'), NOW), {})
+        self.assertEqual(parse_reports(PAGE + POST.replace('costco.com/', 'costco.ca/'), NOW), {})
