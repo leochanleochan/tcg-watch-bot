@@ -14,6 +14,7 @@ import signal_client
 import discord_client
 import notifications
 import walmart_draws
+import bandai_cards
 import walmart_reports
 import costco_discovery
 import costco_reports
@@ -453,6 +454,32 @@ class Monitor:
                 self.checkpoint()
         self.checkpoint()
 
+    async def check_bandai(self,context):
+        health=self.state.setdefault('bandaiCards',{})
+        now=time.time()
+        if now<health.get('nextCheckAt',0):
+            return
+        result=await bandai_cards.inspect(context)
+        cards=result['cards']
+        health.update(state=result['state'],reason=result.get('reason'),checkedAt=utc(),
+                      nextCheckAt=now+bandai_cards.INTERVAL_SECONDS,available=len(cards),
+                      expected=result.get('expected'))
+        saved=self.state.setdefault('bandaiProducts',{})
+        if result['state']=='checked':
+            for product_id in saved.keys()-cards.keys():
+                saved[product_id]['status']='unavailable'
+        for product_id,card in cards.items():
+            event=saved.get(product_id,{})
+            if event.get('status')!=card['status']:
+                event={'status':card['status'],'detectedAt':utc()}
+                saved[product_id]=event
+            if not self.once and notifications.activated():
+                label='in stock' if card['status']=='in_stock' else 'preorder open'
+                message=f"Premium Bandai USA · {label}\n\n{card['name']}\n{card['price']}\n{card['url']}"
+                await notifications.deliver_pending(event,message)
+                self.checkpoint()
+        self.checkpoint()
+
     async def check_cycle(self,context):
         await asyncio.gather(*(self.process(context,p) for p in self.catalog))
         added=await self.discover_costco(context)
@@ -473,6 +500,7 @@ class Monitor:
                     self.state['cycleStartedAt']=utc();self.checkpoint()
                     await self.check_cycle(context)
                     await self.check_costco_reports()
+                    await self.check_bandai(context)
                     counts={}
                     for item in self.state['products'].values():counts[item['state']]=counts.get(item['state'],0)+1
                     self.state['lastCycleFinishedAt']=utc();self.checkpoint()
@@ -482,6 +510,7 @@ class Monitor:
                         'costcoCoverage':self.state.get('costcoCoverage',{}),
                         'costcoDiscovery':self.state.get('costcoDiscovery',{}),
                         'costcoReports':self.state.get('costcoReports',{}),
+                        'bandaiCards':self.state.get('bandaiCards',{}),
                         'targetDiscovery':self.state.get('targetDiscovery',{}),
                         'walmart':{key:value for key,value in self.state.get('walmartHub',{}).items() if key not in ('products','reportReceipts')},
                         'limitations':'Unrecognized, signed-out, challenged and rate-limited pages remain unverified; no bypass or automatic entry.',

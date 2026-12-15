@@ -71,3 +71,7 @@ systemctl --user list-timers tcg-target-reports.timer
 ```
 
 The timer runs at :00, :15, :30 and :45 each hour and catches up after downtime. It runs independently of Windows or Codex while the server is online. It does not replace or stop `tcg-watch.service`. It uses the same tested notification channels and activation setting. Disable it with `systemctl --user disable --now tcg-target-reports.timer`.
+
+## Premium Bandai USA
+
+The server checks the Card Games category about every 15 minutes and sends Discord and Signal alerts when a listing becomes in stock or opens for preorder. An alert includes its price when listed and its product link. Closed preorders, drawings, and upcoming items are excluded. The server keeps notification receipts and only marks absent products unavailable after a complete read.
