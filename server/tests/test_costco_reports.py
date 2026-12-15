@@ -15,6 +15,11 @@ PAGE = '<h1>Pokemon Restock Alerts and Stock Tracker</h1>'
 
 
 class CostcoReportTests(unittest.TestCase):
+    def test_restockd_fractional_timestamp_and_legacy_product_path(self):
+        post = (POST.replace('17:45:00Z', '17:45:00.18+00:00')
+                .replace('/p/-/2007497?tracking=1', '/.product.4201063569.html'))
+        self.assertTrue(parse_reports(PAGE + post, NOW)['4201063569']['active'])
+
     def test_fresh_queue_links_directly_to_costco(self):
         item = parse_reports(PAGE + POST, NOW)['2007497']
         self.assertTrue(item['active'])

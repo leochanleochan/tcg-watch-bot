@@ -27,7 +27,10 @@ def parse_reports(html, now):
         if not timestamp or not re.search(r'\bCostco\b', heading, re.I):
             continue
         try:
-            posted = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+            # Python 3.10 accepts three or six fractional digits. Restockd may use two.
+            normalized = re.sub(r'\.(\d+)(?=Z$|[+-]\d{2}:\d{2}$)',
+                                lambda match: '.' + match.group(1)[:6].ljust(6, '0'), timestamp)
+            posted = datetime.fromisoformat(normalized.replace('Z', '+00:00'))
         except ValueError:
             continue
         if posted.tzinfo is None or not timedelta(0) <= now-posted <= MAX_AGE:
