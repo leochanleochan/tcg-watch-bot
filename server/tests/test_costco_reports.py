@@ -15,6 +15,12 @@ PAGE = '<h1>Pokemon Restock Alerts and Stock Tracker</h1>'
 
 
 class CostcoReportTests(unittest.TestCase):
+    def test_product_updates_distinguish_listings_restock_and_sellouts(self):
+        for note,status in [('Listing posted','listing'),('Back in stock','restock'),('SOLD OUT','closed')]:
+            post=POST.replace('Enter Queue:', 'Details:').replace('Queue started',note)
+            with self.subTest(status=status):
+                self.assertEqual(parse_reports(PAGE+post,NOW,include_product_updates=True)['2007497']['status'],status)
+
     def test_news_article_has_timestamp_in_header(self):
         post = (POST.replace('<div><time', '<article><header><time')
                 .replace('</time>', '</time></header>').replace('</div>', '</article>'))

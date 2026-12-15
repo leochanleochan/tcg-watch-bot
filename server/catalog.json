@@ -3,6 +3,7 @@
   "costcoDiscoveryEnabled": false,
   "costcoReportTriggeredOnly": true,
   "costcoVerifyReports": false,
+  "costcoAllRestockdProducts": true,
   "costcoItemDelaySeconds": 10,
   "targetDiscoveryIntervalSeconds": 600,
   "discoveryUrls": [

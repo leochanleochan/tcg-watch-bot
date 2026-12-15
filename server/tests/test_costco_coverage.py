@@ -230,8 +230,23 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
             await subject.check_cycle(None)
         subject.process.assert_not_awaited()
         send.assert_awaited_once()
-        self.assertIn('reported open by Restockd',send.await_args.args[1])
+        self.assertIn('reported open',send.await_args.args[1])
         self.assertIn(report['source'],send.await_args.args[1])
+
+    async def test_restockd_all_products_sends_new_listing_outside_saved_list(self):
+        subject=self.make_monitor()
+        subject.config={'costcoReportTriggeredOnly':True,'costcoVerifyReports':False,
+                        'costcoAllRestockdProducts':True}
+        subject.catalog[0]['url']='https://www.costco.com/p/-/123'
+        report={'id':'999','name':'New Costco listing','url':'https://www.costco.com/p/-/999',
+                'posted':monitor.datetime.now(monitor.timezone.utc),'status':'listing'}
+        with patch.object(monitor.costco_reports,'check',new_callable=AsyncMock,return_value=([report],{})) as check,patch.object(
+                monitor.notifications,'activated',return_value=True),patch.object(
+                monitor.notifications,'deliver_pending',new_callable=AsyncMock) as send:
+            self.assertEqual(await subject.check_costco_reports(),set())
+        self.assertTrue(check.await_args.kwargs['include_product_updates'])
+        send.assert_awaited_once()
+        self.assertIn('availability unconfirmed',send.await_args.args[1])
 
     async def test_later_search_pages_resume_after_per_cycle_budget(self):
         subject=self.make_monitor();subject.config={'products':subject.catalog}

@@ -11,6 +11,7 @@ writeFileSync(new URL('./catalog.json', import.meta.url), JSON.stringify({
   costcoDiscoveryEnabled: false,
   costcoReportTriggeredOnly: true,
   costcoVerifyReports: false,
+  costcoAllRestockdProducts: true,
   costcoItemDelaySeconds: 10,
   targetDiscoveryIntervalSeconds: 600,
   discoveryUrls: target.discoveryUrls,

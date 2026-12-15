@@ -429,7 +429,8 @@ class Monitor:
         verify=self.config.get('costcoVerifyReports',True)
         if now.timestamp()<health.get('nextCheckAt',0):
             return set(health.get('priorityProductIds',[])) if verify else set()
-        reports,sources=await costco_reports.check(now)
+        all_products=self.config.get('costcoAllRestockdProducts',False) and not verify
+        reports,sources=await costco_reports.check(now,include_product_updates=all_products)
         watched={}
         focused=(self.config.get('costcoReportTriggeredOnly',False) or
                  not self.config.get('costcoDiscoveryEnabled',True))
@@ -441,9 +442,11 @@ class Monitor:
                 for alias in (product['id'],product.get('itemNumber'),url_id.group(1) if url_id else None):
                     if alias:
                         watched[alias]=product['id']
-            reports=[report for report in reports if report['id'] in watched]
+            if not all_products:
+                reports=[report for report in reports if report['id'] in watched]
         health.update(checkedAt=utc(),nextCheckAt=now.timestamp()+costco_reports.INTERVAL_SECONDS,
-                      sources=sources,reportedQueues=len(reports))
+                      sources=sources,reportedQueues=sum(r.get('status','queue')=='queue' for r in reports),
+                      reportedProducts=len(reports))
         if focused and verify:
             priorities={watched[report['id']] for report in reports}
             health['priorityProductIds']=sorted(priorities)
@@ -458,16 +461,22 @@ class Monitor:
         if not self.once and notifications.activated():
             for report in reports:
                 product_id=watched.get(report['id'],report['id'])
+                status=report.get('status','queue')
                 key=f"{product_id}|{report['posted'].isoformat()}"
+                if status!='queue':
+                    key+=f"|{status}"
                 event=receipts.setdefault(key,{'postedAt':report['posted'].timestamp()})
                 direct=self.state['products'].get('Costco:'+product_id,{})
                 detected=direct.get('detectedAt')
-                if direct.get('state')=='open' and detected and abs(
+                if status=='queue' and direct.get('state')=='open' and detected and abs(
                         datetime.fromisoformat(detected)-report['posted'])<=costco_reports.MAX_AGE:
                     for channel,receipt in direct.get('deliveries',{}).items():
                         if receipt.get('accepted'):
                             event.setdefault('deliveries',{}).setdefault(channel,receipt)
-                message=(f"Costco Pokémon queue — reported open by Restockd\n\n{report['name']}\n"
+                labels={'queue':'queue — reported open','restock':'stock reported available',
+                        'closed':'reported closed or sold out','listing':'listing reported, availability unconfirmed'}
+                label=labels[status]
+                message=(f"Costco Pokémon {label}\n\n{report['name']}\n"
                          f"{report['url']}\n\nCheck Costco for current queue and stock status.\n"
                          f"Source: {report.get('source',costco_reports.FEED)}")
                 await notifications.deliver_pending(event,message)
