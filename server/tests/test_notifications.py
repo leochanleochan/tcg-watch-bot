@@ -1,6 +1,7 @@
 import asyncio
 import sys
 import unittest
+import threading
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -34,6 +35,18 @@ class DiscordTests(unittest.TestCase):
 
 
 class DeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_slow_signal_does_not_delay_discord(self):
+        discord_sent=threading.Event()
+        class Signal:
+            def deliver(self,message):
+                if not discord_sent.wait(timeout=1):raise RuntimeError('Discord waited behind Signal')
+        class Discord:
+            def deliver(self,message):discord_sent.set()
+        event={}
+        await deliver_pending(event,'event',{'signal':Signal(),'discord':Discord()})
+        self.assertTrue(event['deliveries']['signal']['accepted'])
+        self.assertTrue(event['deliveries']['discord']['accepted'])
+
     async def test_failed_channel_retries_without_duplicating_success(self):
         class Client:
             def __init__(self,fail=False):self.calls=0;self.fail=fail

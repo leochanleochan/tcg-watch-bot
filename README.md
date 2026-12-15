@@ -4,8 +4,9 @@ Monitor Costco waiting rooms and Target/Walmart drawing opportunities for Pokemo
 
 ## Features
 
-- Costco: detect waiting-room redirects and visible queue pages for watched products.
+- Costco: discover additional Pokemon card listings through public searches about every five minutes, follow available result-page links within a per-cycle budget, and check saved and newly discovered products for waiting-room redirects. This is limited search coverage, not a scan of every Costco page.
 - Target: discover Pokemon and One Piece TCG candidates and watch for enabled drawing-entry controls.
+- Target drawing reports: a separate server timer checks public Pokemon drawing reports every 15 minutes and sends clearly labeled reported-open alerts with per-channel deduplication. These reports supplement direct checks and can lag Target.
 - Walmart: watch the collectibles drawing hub for upcoming entry windows and openings. Closed sections and results dates do not trigger entry alerts.
 - Notifications: separate delivery receipts and retries for Discord and Signal. Discord uses the sender name **TCG Watch Bot**. Signal messages include a "Sent by ChatGPT" footer.
 - Operation: a user systemd service checks about every five minutes and backs off after rate limits or human-verification challenges.

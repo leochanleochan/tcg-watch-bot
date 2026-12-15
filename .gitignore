@@ -27,6 +27,7 @@ link-status.json
 monitor-state.json
 target-monitor-state.json
 **/health.json
+**/target-reports-health.json
 **/migration-status.json
 *.log
 *.sqlite*

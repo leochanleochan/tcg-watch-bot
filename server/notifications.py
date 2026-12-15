@@ -20,11 +20,12 @@ async def deliver_pending(event,message,destinations=None):
     receipts=event.setdefault('deliveries',{})
     errors=event.setdefault('deliveryErrors',{})
     destinations=clients() if destinations is None else destinations
-    for name,client in destinations.items():
-        if receipts.get(name,{}).get('accepted'):continue
+    async def send(name,client):
+        if receipts.get(name,{}).get('accepted'):return
         try:
             await asyncio.to_thread(client.deliver,message)
             receipts[name]={'accepted':True,'acceptedAt':datetime.now(timezone.utc).isoformat()}
             errors.pop(name,None)
         except Exception as error:
             errors[name]=type(error).__name__
+    await asyncio.gather(*(send(name,client) for name,client in destinations.items()))

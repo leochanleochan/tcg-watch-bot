@@ -14,6 +14,7 @@ import signal_client
 import discord_client
 import notifications
 import walmart_draws
+import costco_discovery
 
 ROOT=Path(__file__).resolve().parent
 PRIVATE=ROOT/'.private'
@@ -128,7 +129,7 @@ class Monitor:
     async def inspect(self, context, product):
         key=product['retailer']+':'+product['id']
         host=urlparse(product['url']).hostname
-        if self.state['backoff'].get(host,0)>time.time():
+        if key not in self.retained and self.state['backoff'].get(host,0)>time.time():
             return {'state':'deferred','reason':'host_backoff'}
         page=self.retained.get(key)
         retain=page is not None
@@ -182,6 +183,102 @@ class Monitor:
                 log.info('Delivery state for %s: accepted=%s errors=%s',key,
                          list(current.get('deliveries',{})),list(current.get('deliveryErrors',{})))
                 self.checkpoint()
+
+    async def discover_costco(self,context):
+        # Discover beyond saved products, but never bypass retailer backoff.
+        status=self.state.setdefault('costcoDiscovery',{})
+        if self.state['backoff'].get('www.costco.com',0)>time.time():
+            status.update(state='deferred',reason='host_backoff',checkedAt=utc())
+            return []
+        if status.get('nextCheckAt',0)>time.time():return []
+        now=time.time()
+        status['nextCheckAt']=(int(now//costco_discovery.INTERVAL_SECONDS)+1)*costco_discovery.INTERVAL_SECONDS
+        # Resume a bounded scan instead of repeatedly ignoring later result pages.
+        pending=list(dict.fromkeys(status.get('pendingPages',[])+costco_discovery.SEARCH_URLS))
+        visited=set();added=[];found=0
+        status.update(state='scanning',reason=None,pagesChecked=0,added=0,checkedAt=utc(),
+                      scope='public_pokemon_searches',wholeSiteCoverage=False,
+                      intervalSeconds=costco_discovery.INTERVAL_SECONDS)
+        try:
+            while pending and len(visited)<costco_discovery.MAX_PAGES:
+                url=pending.pop(0)
+                # Validate persisted pagination URLs as strictly as new links.
+                if url not in costco_discovery.SEARCH_URLS and not any(
+                    url in costco_discovery.next_pages([{'url':url,'name':'Next'}],seed)
+                    for seed in costco_discovery.SEARCH_URLS):continue
+                if url in visited:continue
+                visited.add(url)
+                page=await context.new_page()
+                try:
+                    response=await page.goto(url,wait_until='domcontentloaded',timeout=25000)
+                    code=response.status if response else None
+                    if code in (403,429) or code and code>=500:
+                        self.state['backoff']['www.costco.com']=time.time()+900
+                        status.update(state='blocked',reason=f'http_{code}')
+                        pending.insert(0,url)
+                        break
+                    await page.wait_for_timeout(2500)
+                    text=await page.locator('body').inner_text()
+                    if re.search(r'captcha|verify.*human|access denied|unusual traffic|robot check',text,re.I):
+                        self.state['backoff']['www.costco.com']=time.time()+900
+                        status.update(state='blocked',reason='challenge')
+                        pending.insert(0,url)
+                        break
+                    links=await page.locator('a[href]').evaluate_all('(as)=>as.map(a=>({url:a.href,name:a.innerText||a.getAttribute("aria-label")||a.querySelector("img")?.alt||"",next:a.rel?.split(/\\s+/).includes("next")}))')
+                    # rel=next can be an icon with no accessible text.
+                    pagination=[dict(link,name='Next') if link.get('next') else link for link in links]
+                    for next_url in costco_discovery.next_pages(pagination,url):
+                        if next_url not in visited and next_url not in pending:pending.append(next_url)
+                    seen_products=costco_discovery.candidates(links,set())
+                    found+=len(seen_products)
+                    products=costco_discovery.candidates(links,{p['id'] for p in self.catalog if p['retailer']=='Costco'})
+                    self.catalog.extend(products);added.extend(products)
+                    status['pagesChecked']+=1
+                except Exception as error:
+                    status.update(state='error',reason=type(error).__name__)
+                    pending.insert(0,url)
+                    break
+                finally:await page.close()
+            if added:
+                self.config['products']=self.catalog
+                write_json(ROOT/'catalog.json',self.config)
+            if status['state']=='scanning':
+                status.update(state='partial' if pending else 'checked' if found else 'unverified',
+                              reason=None if found else 'no_product_links')
+        except Exception as error:
+            status.update(state='error',reason=type(error).__name__,checkedAt=utc())
+        finally:
+            status.update(added=len(added),productLinksFound=found,pendingPages=pending,checkedAt=utc())
+            self.checkpoint()
+        return added
+
+    async def report_costco_coverage(self):
+        readings=[self.state['products'].get('Costco:'+p['id'],{})
+                  for p in self.catalog if p['retailer']=='Costco']
+        unavailable=bool(readings) and all(r.get('state') in ('blocked','deferred','error') for r in readings)
+        coverage=self.state.setdefault('costcoCoverage',{})
+        if unavailable:
+            coverage.setdefault('unavailableSince',time.time())
+            coverage['state']='unavailable'
+            if time.time()-coverage['unavailableSince']<900:return
+            event=coverage.setdefault('outage',{})
+            message=('MONITORING PROBLEM: Costco checks are unavailable.\n\n'
+                     'The monitor has been blocked, deferred, or failing for at least 15 minutes. '
+                     'Live waiting rooms may be missed. No queue or stock availability is confirmed. '
+                     'Check Costco manually until coverage recovers.')
+        else:
+            coverage['state']='readings_available' if readings else 'no_products'
+            coverage.pop('unavailableSince',None)
+            previous=coverage.get('outage',{})
+            if not any(r.get('accepted') for r in previous.get('deliveries',{}).values()):return
+            event=coverage.setdefault('recovery',{})
+            message=('Costco monitoring update: at least one watched page can be checked again. '
+                     'This does not confirm full coverage or a live waiting room.')
+        if not self.once and notifications.activated():
+            await notifications.deliver_pending(event,message)
+            if not unavailable and all(event.get('deliveries',{}).get(name,{}).get('accepted') for name in notifications.clients()):
+                coverage.pop('outage',None);coverage.pop('recovery',None)
+        self.checkpoint()
 
     async def discover(self, context):
         if self.state['backoff'].get('www.target.com',0)>time.time():return
@@ -243,6 +340,15 @@ class Monitor:
             await notifications.deliver_pending(stage,message)
         self.checkpoint()
 
+    async def check_cycle(self,context):
+        await asyncio.gather(*(self.process(context,p) for p in self.catalog))
+        added=await self.discover_costco(context)
+        # Check new links now instead of waiting another five minutes.
+        await asyncio.gather(*(self.process(context,p) for p in added))
+        await self.report_costco_coverage()
+        await self.check_walmart(context)
+        await self.discover(context)
+
     async def run(self):
         from playwright.async_api import async_playwright
         async with async_playwright() as playwright:
@@ -251,15 +357,15 @@ class Monitor:
                 while True:
                     start=time.time()
                     self.state['cycleStartedAt']=utc();self.checkpoint()
-                    await self.check_walmart(context)
-                    await self.discover(context)
-                    await asyncio.gather(*(self.process(context,p) for p in self.catalog))
+                    await self.check_cycle(context)
                     counts={}
                     for item in self.state['products'].values():counts[item['state']]=counts.get(item['state'],0)+1
                     self.state['lastCycleFinishedAt']=utc();self.checkpoint()
                     write_json(ROOT/'health.json',{'checkedAt':utc(),'catalogCount':len(self.catalog),
                         'counts':counts,'signalReady':signal_client.ready(),'discordReady':discord_client.ready(),
                         'deliveryActivated':notifications.activated(),
+                        'costcoCoverage':self.state.get('costcoCoverage',{}),
+                        'costcoDiscovery':self.state.get('costcoDiscovery',{}),
                         'walmart':{key:value for key,value in self.state.get('walmartHub',{}).items() if key!='products'},
                         'limitations':'Unrecognized, signed-out, challenged and rate-limited pages remain unverified; no bypass or automatic entry.',
                         'intervalSeconds':self.config.get('intervalSeconds',300)})

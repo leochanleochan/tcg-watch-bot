@@ -1,0 +1,187 @@
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock,Mock,patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import costco_discovery
+import monitor
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_current_and_legacy_links_are_discovered_and_queries_removed(self):
+        products=costco_discovery.candidates([
+            {'name':'Pokemon TCG Trainer Box','url':'https://www.costco.com/p/-/pokemon-box/4201053980?tracking=1'},
+            {'name':'Pokemon TCG Trainer Box','url':'https://www.costco.com/p/-/4201053980'},
+            {'name':'Pokémon Mini Tins','url':'https://www.costco.com/pokemon.product.1234567.html'},
+        ],set())
+        self.assertEqual([p['id'] for p in products],['4201053980','1234567'])
+        self.assertNotIn('?',products[0]['url'])
+
+    def test_offsite_non_cards_and_known_links_are_rejected(self):
+        links=[
+            {'name':'Pokemon TCG box','url':'https://www.costco.com.evil.test/p/-/123'},
+            {'name':'Pokemon TCG box','url':'https://www.costco.com@evil.test/p/-/123'},
+            {'name':'Pokemon pillow','url':'https://www.costco.com/p/-/123'},
+            {'name':'Other trading cards','url':'https://www.costco.com/p/-/123'},
+            {'name':'Pokemon TCG box','url':'https://www.costco.com/p/-/456'},
+        ]
+        self.assertEqual(costco_discovery.candidates(links,{'456'}),[])
+
+    def test_next_page_must_stay_in_same_search_and_drop_session_links(self):
+        source=costco_discovery.SEARCH_URL
+        good='https://www.costco.com/s?keyword=pokemon&page=2'
+        links=[{'url':good,'name':'Next page'},
+               {'url':'https://evil.test/s?keyword=pokemon&page=2','name':'Next'},
+               {'url':'https://www.costco.com/s?keyword=other&page=2','name':'Next'},
+               {'url':good+'&enqueuetoken=secret','name':'Next'},
+               {'url':good,'name':'Not pagination'}]
+        self.assertEqual(costco_discovery.next_pages(links,source),[good])
+
+    def test_discovery_does_not_drop_links_after_twenty_products(self):
+        links=[{'name':'Pokemon TCG box','url':f'https://www.costco.com/p/-/{1000+i}'} for i in range(30)]
+        self.assertEqual(len(costco_discovery.candidates(links,set())),30)
+
+
+class CoverageTests(unittest.IsolatedAsyncioTestCase):
+    def make_monitor(self):
+        subject=monitor.Monitor.__new__(monitor.Monitor)
+        subject.catalog=[{'id':'123','retailer':'Costco'}]
+        subject.state={'products':{'Costco:123':{'state':'blocked'}}}
+        subject.once=False
+        subject.checkpoint=Mock()
+        return subject
+
+    async def test_outage_waits_fifteen_minutes_and_channels_deduplicate(self):
+        subject=self.make_monitor()
+        client=Mock()
+        with patch.object(monitor.notifications,'activated',return_value=True),patch.object(monitor.notifications,'clients',return_value={'discord':client}):
+            with patch.object(monitor.time,'time',return_value=1000):
+                await subject.report_costco_coverage()
+                client.deliver.assert_not_called()
+            with patch.object(monitor.time,'time',return_value=1901):
+                await subject.report_costco_coverage()
+                await subject.report_costco_coverage()
+                self.assertEqual(client.deliver.call_count,1)
+                self.assertIn('may be missed',client.deliver.call_args.args[0])
+
+    async def test_recovery_sends_once_and_a_later_outage_rearms(self):
+        subject=self.make_monitor()
+        subject.state['costcoCoverage']={'unavailableSince':0,'outage':{'deliveries':{'discord':{'accepted':True}}}}
+        subject.state['products']['Costco:123']={'state':'unknown'}
+        client=Mock()
+        with patch.object(monitor.notifications,'activated',return_value=True),patch.object(monitor.notifications,'clients',return_value={'discord':client}):
+            await subject.report_costco_coverage()
+            await subject.report_costco_coverage()
+            self.assertEqual(client.deliver.call_count,1)
+            self.assertNotIn('outage',subject.state['costcoCoverage'])
+            subject.state['products']['Costco:123']={'state':'deferred'}
+            with patch.object(monitor.time,'time',return_value=1000):await subject.report_costco_coverage()
+            with patch.object(monitor.time,'time',return_value=1901):await subject.report_costco_coverage()
+            self.assertEqual(client.deliver.call_count,2)
+
+    async def test_once_mode_never_sends_outage_alert(self):
+        subject=self.make_monitor();subject.once=True
+        subject.state['costcoCoverage']={'unavailableSince':0}
+        with patch.object(monitor.notifications,'deliver_pending',new_callable=AsyncMock) as send:
+            await subject.report_costco_coverage()
+            send.assert_not_awaited()
+
+    async def test_retained_waiting_room_still_checked_during_product_host_backoff(self):
+        subject=self.make_monitor()
+        page=Mock();page.url='https://wr.costco.com/?e=live-event'
+        page.evaluate=AsyncMock(return_value={'title':'Waiting Room','text':'','h1':''})
+        page.close=AsyncMock()
+        subject.retained={'Costco:123':page}
+        subject.state['backoff']={'www.costco.com':float('inf')}
+        result=await subject.inspect(None,{'id':'123','retailer':'Costco','url':'https://www.costco.com/p/-/123'})
+        self.assertEqual(result,{'state':'open','event':'live-event'})
+        page.close.assert_not_awaited()
+
+    async def test_discovery_obeys_retailer_backoff_without_opening_a_page(self):
+        subject=self.make_monitor()
+        subject.state['backoff']={'www.costco.com':float('inf')}
+        context=Mock();context.new_page=AsyncMock()
+        await subject.discover_costco(context)
+        context.new_page.assert_not_awaited()
+
+    async def test_discovered_product_is_saved_without_claiming_a_queue(self):
+        subject=self.make_monitor();subject.config={'products':subject.catalog}
+        subject.state['backoff']={}
+        page=Mock()
+        page.goto=AsyncMock(return_value=Mock(status=200))
+        page.wait_for_timeout=AsyncMock();page.close=AsyncMock()
+        body=Mock();body.inner_text=AsyncMock(return_value='Pokemon trading cards')
+        links=Mock();links.evaluate_all=AsyncMock(return_value=[
+            {'name':'Pokemon Trainer Box','url':'https://www.costco.com/p/-/new-box/4201053980'}])
+        page.locator=Mock(side_effect=lambda selector:body if selector=='body' else links)
+        context=Mock();context.new_page=AsyncMock(return_value=page)
+        with patch.object(monitor,'write_json') as save:
+            await subject.discover_costco(context)
+            self.assertEqual(subject.catalog[-1]['id'],'4201053980')
+            save.assert_called_once()
+        self.assertNotIn('Costco:4201053980',subject.state['products'])
+        self.assertEqual(subject.state['costcoDiscovery']['state'],'checked')
+        self.assertEqual(page.close.await_count,2)
+
+    async def test_search_runs_in_next_five_minute_window(self):
+        subject=self.make_monitor();subject.config={'products':subject.catalog}
+        subject.state['backoff']={}
+        page=Mock();page.goto=AsyncMock(return_value=Mock(status=200))
+        page.wait_for_timeout=AsyncMock();page.close=AsyncMock()
+        body=Mock();body.inner_text=AsyncMock(return_value='Search Results')
+        links=Mock();links.evaluate_all=AsyncMock(return_value=[])
+        page.locator=Mock(side_effect=lambda selector:body if selector=='body' else links)
+        context=Mock();context.new_page=AsyncMock(return_value=page)
+        with patch.object(monitor.time,'time',return_value=1000):await subject.discover_costco(context)
+        self.assertEqual(subject.state['costcoDiscovery']['nextCheckAt'],1200)
+        self.assertEqual(subject.state['costcoDiscovery']['state'],'unverified')
+        first_count=context.new_page.await_count
+        with patch.object(monitor.time,'time',return_value=1100):await subject.discover_costco(context)
+        self.assertEqual(context.new_page.await_count,first_count)
+        with patch.object(monitor.time,'time',return_value=1300):await subject.discover_costco(context)
+        self.assertEqual(context.new_page.await_count,first_count*2)
+
+    async def test_new_products_are_checked_same_cycle_before_other_discovery(self):
+        subject=self.make_monitor();events=[]
+        async def process(context,product):events.append(product['id'])
+        async def search(context):
+            events.append('search')
+            return [{'id':'new-product'}]
+        async def coverage():events.append('coverage')
+        async def walmart(context):events.append('walmart')
+        async def target(context):events.append('target')
+        subject.process=process;subject.discover_costco=search;subject.report_costco_coverage=coverage
+        subject.check_walmart=walmart;subject.discover=target
+        await subject.check_cycle(None)
+        self.assertEqual(events,['123','search','new-product','coverage','walmart','target'])
+
+    async def test_later_search_pages_resume_after_per_cycle_budget(self):
+        subject=self.make_monitor();subject.config={'products':subject.catalog}
+        subject.state['backoff']={}
+        page=Mock();page.goto=AsyncMock(return_value=Mock(status=200))
+        page.wait_for_timeout=AsyncMock();page.close=AsyncMock()
+        body=Mock();body.inner_text=AsyncMock(return_value='Search Results')
+        next_url=costco_discovery.SEARCH_URL+'&page=2'
+        links=Mock();links.evaluate_all=AsyncMock(return_value=[{'url':next_url,'name':'Next page'}])
+        page.locator=Mock(side_effect=lambda selector:body if selector=='body' else links)
+        context=Mock();context.new_page=AsyncMock(return_value=page)
+        with patch.object(costco_discovery,'SEARCH_URLS',[costco_discovery.SEARCH_URL]),patch.object(costco_discovery,'MAX_PAGES',1):
+            with patch.object(monitor.time,'time',return_value=1000):await subject.discover_costco(context)
+            self.assertEqual(subject.state['costcoDiscovery']['pendingPages'],[next_url])
+            self.assertEqual(subject.state['costcoDiscovery']['state'],'partial')
+            with patch.object(monitor.time,'time',return_value=1300):await subject.discover_costco(context)
+        self.assertEqual(page.goto.await_args_list[1].args[0],next_url)
+
+    async def test_discovery_429_sets_backoff_and_does_not_read_links(self):
+        subject=self.make_monitor();subject.state['backoff']={}
+        page=Mock();page.goto=AsyncMock(return_value=Mock(status=429));page.close=AsyncMock()
+        context=Mock();context.new_page=AsyncMock(return_value=page)
+        with patch.object(monitor.time,'time',return_value=1000):await subject.discover_costco(context)
+        self.assertEqual(subject.state['backoff']['www.costco.com'],1900)
+        self.assertEqual(subject.state['costcoDiscovery']['state'],'blocked')
+        page.locator.assert_not_called()
+        page.close.assert_awaited_once()
+
+
+if __name__=='__main__':unittest.main()
