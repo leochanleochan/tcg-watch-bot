@@ -17,6 +17,15 @@ class DetectionTests(unittest.TestCase):
     def test_rate_limit_is_not_queue(self):
         self.assertEqual(classify(self.costco,{'http':429,'text':'waiting room'})['state'],'blocked')
 
+    def test_costco_countdown_can_appear_on_product_host(self):
+        text="You’re early! The queue for this product will begin soon. The event will begin at: 11:38 AM PST."
+        self.assertEqual(classify(self.costco,{'text':text})['state'],'open')
+        self.assertEqual(classify(self.costco,{'text':'You’re early! Browse this product.'})['state'],'unknown')
+
+    def test_ended_queue_is_closed_even_on_queue_host(self):
+        result=classify(self.costco,{'url':'https://wr.costco.com/?e=drop42','text':'The event has ended'})
+        self.assertEqual(result['state'],'closed')
+
     def test_unknown_target_stock_does_not_close_drawing(self):
         self.assertEqual(classify(self.target,{'productValid':True,'text':'Out of Stock'})['state'],'unknown')
 

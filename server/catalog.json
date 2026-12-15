@@ -11,6 +11,7 @@
       "id": "4201053980",
       "name": "30th Celebration · Elite Trainer Box + Booster Bundle, 2-pack",
       "url": "https://www.costco.com/p/-/pokmon-tcg-30th-celebration-elite-trainer-box-and-booster-bundle-2-pack/4201053980",
+      "itemNumber": "2007497",
       "retailer": "Costco",
       "knownEvent": false
     },
@@ -18,6 +19,7 @@
       "id": "4201063569",
       "name": "30th Celebration · Ultra-Premium Collection, 2-pack Day & Night Bundle",
       "url": "https://www.costco.com/pokmon-tcg-30th-celebration-ultra-premium-collection-2-pack-day--night-bundle.product.4201063569.html",
+      "itemNumber": "2007501",
       "retailer": "Costco",
       "knownEvent": false
     },
@@ -41,6 +43,20 @@
       "url": "https://www.costco.com/p/-/2007493",
       "retailer": "Costco",
       "knownEvent": true
+    },
+    {
+      "id": "4000313298",
+      "name": "Charizard ex · Super-Premium Collection",
+      "url": "https://www.costco.com/p/-/4000313298",
+      "retailer": "Costco",
+      "knownEvent": false
+    },
+    {
+      "id": "4000283872",
+      "name": "Crown Zenith · Elite Trainer Box + Koraidon and Miraidon Tins",
+      "url": "https://www.costco.com/p/-/4000283872",
+      "retailer": "Costco",
+      "knownEvent": false
     },
     {
       "id": "1839128",

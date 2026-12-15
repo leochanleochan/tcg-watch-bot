@@ -44,7 +44,14 @@ def classify(product, snapshot):
     if re.search(r'captcha|verify (?:that )?you are human|access denied|unusual traffic|pardon our interruption|robot check|robot or human|activate and hold',top,re.I):
         return {'state':'blocked','reason':'challenge'}
     if product['retailer']=='Costco':
-        queue=(host=='wr.costco.com' or host.endswith('.queue-it.net') or
+        queue_host=host=='wr.costco.com' or host.endswith('.queue-it.net')
+        if queue_host and re.search(r'\b(?:the event (?:has )?ended|this product has sold out)\b',top,re.I):
+            return {'state':'closed'}
+        countdown=(host in ('costco.com','www.costco.com') and
+                   re.search(r"you[’']re early",top,re.I) and
+                   re.search(r'the queue for this product will begin soon',top,re.I) and
+                   re.search(r'the event will begin at|wait for the timer to reach zero',top,re.I))
+        queue=(queue_host or countdown or
                re.search(r'waiting room|you are (?:now )?in (?:the |a )?(?:virtual )?(?:queue|line)|your (?:queue|place in line)|estimated wait(?:ing)? time',top,re.I))
         if queue:
             # Store the public event identifier, never the full redirect URL or token.

@@ -1,9 +1,11 @@
 export const catalog = [
-  ['4201053980','30th Celebration · Elite Trainer Box + Booster Bundle, 2-pack','https://www.costco.com/p/-/pokmon-tcg-30th-celebration-elite-trainer-box-and-booster-bundle-2-pack/4201053980'],
-  ['4201063569','30th Celebration · Ultra-Premium Collection, 2-pack Day & Night Bundle','https://www.costco.com/pokmon-tcg-30th-celebration-ultra-premium-collection-2-pack-day--night-bundle.product.4201063569.html'],
+  ['4201053980','30th Celebration · Elite Trainer Box + Booster Bundle, 2-pack','https://www.costco.com/p/-/pokmon-tcg-30th-celebration-elite-trainer-box-and-booster-bundle-2-pack/4201053980','2007497'],
+  ['4201063569','30th Celebration · Ultra-Premium Collection, 2-pack Day & Night Bundle','https://www.costco.com/pokmon-tcg-30th-celebration-ultra-premium-collection-2-pack-day--night-bundle.product.4201063569.html','2007501'],
   ['2007495','Ascended Heroes · Mini Tins + Promo Cards, 2-pack','4201046749'],
   ['2007497','30th Celebration · Elite Trainer Box + Booster Bundle, 2-pack','2007497'],
   ['2007493','Perfect Order · Elite Trainer Box + Booster Bundle, 2-pack','2007493'],
+  ['4000313298','Charizard ex · Super-Premium Collection','4000313298'],
+  ['4000283872','Crown Zenith · Elite Trainer Box + Koraidon and Miraidon Tins','4000283872'],
   ['1839128','Paldean Fates · 5 Mini Tins + 4 Promo Cards','4000297876'],
   ['1839130','Scarlet & Violet 151 · 5 Mini Tins','1839130'],
   ['1901714','Paldea Partners · 3 Tins','4000352232'],
@@ -17,4 +19,4 @@ export const catalog = [
   ['2272703','Collector’s Edition · Purple Tins, 3-pack','100507897'],
   ['1739847','Scarlet & Violet · Miraidon & Koraidon V-Tin + Window Tin','4000255266'],
   ['2351667','Evolving Skies · Elite Trainer Box + Vaporeon Window Tin','100983804']
-].map(([id,name,path]) => ({id,name,url:path.startsWith('https://')?path:`https://www.costco.com/p/-/${path}`}));
+].map(([id,name,path,itemNumber]) => ({id,name,url:path.startsWith('https://')?path:`https://www.costco.com/p/-/${path}`,...(itemNumber ? {itemNumber} : {})}));
