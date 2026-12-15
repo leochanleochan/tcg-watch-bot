@@ -44,7 +44,7 @@ The current server catalog follows three Costco Pokémon products through Restoc
 
 The Costco discovery pass also searches for `pokemon 30th anniversary` and reads the visible product suggestions from the search box when available. Suggested products are checked for a queue in the same way as listings from the results page.
 
-The server reads the Restockd Pokémon feed and page 4. Reports older than 90 minutes, sold-out updates, and warehouse-only posts do not trigger verification. The public feed may lag the live Costco queue.
+The server reads the Restockd Pokémon feed, page 4, and Pokémon News. Reports older than 90 minutes, sold-out updates, and warehouse-only posts do not trigger verification. These pages may lag the live Costco queue.
 
 Watched product checks run before Walmart and search discovery. Already retained waiting-room tabs are inspected without navigating or refreshing, even while the product host is in backoff.
 
