@@ -1,4 +1,5 @@
 export const catalog = [
+  ['4201053980','30th Celebration · Elite Trainer Box + Booster Bundle, 2-pack','https://www.costco.com/p/-/pokmon-tcg-30th-celebration-elite-trainer-box-and-booster-bundle-2-pack/4201053980'],
   ['4201063569','30th Celebration · Ultra-Premium Collection, 2-pack Day & Night Bundle','https://www.costco.com/pokmon-tcg-30th-celebration-ultra-premium-collection-2-pack-day--night-bundle.product.4201063569.html'],
   ['2007495','Ascended Heroes · Mini Tins + Promo Cards, 2-pack','4201046749'],
   ['2007497','30th Celebration · Elite Trainer Box + Booster Bundle, 2-pack','2007497'],
