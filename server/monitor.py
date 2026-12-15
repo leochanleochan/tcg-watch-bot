@@ -14,6 +14,7 @@ import signal_client
 import discord_client
 import notifications
 import walmart_draws
+import walmart_reports
 import costco_discovery
 
 ROOT=Path(__file__).resolve().parent
@@ -340,10 +341,11 @@ class Monitor:
         if not self.config.get('walmartDrawHub'):return
         current=self.state.setdefault('walmartHub',{'products':{}})
         current.setdefault('products',{})
+        now=datetime.now(timezone.utc)
         if self.state['backoff'].get('www.walmart.com',0)>time.time():
             current.update(status='deferred',reason='host_backoff',checkedAt=utc())
+            await self.check_walmart_reports(current,now)
             return
-        now=datetime.now(timezone.utc)
         result=await walmart_draws.inspect_hub(context,now)
         current.update(status=result['status'],reason=result.get('reason'),checkedAt=utc())
         if result['status']=='blocked':self.state['backoff']['www.walmart.com']=time.time()+900
@@ -355,6 +357,11 @@ class Monitor:
             current['products'][item['id']]=previous
             if item['state'] not in ('open','upcoming') or self.once or not notifications.activated():continue
             stage=previous.setdefault('stages',{}).setdefault(item['state'],{})
+            report_key=self.walmart_report_key(item)
+            backup=current.get('reportReceipts',{}).get(report_key,{})
+            for channel, receipt in backup.get('deliveries',{}).items():
+                if receipt.get('accepted'):
+                    stage.setdefault('deliveries',{}).setdefault(channel,receipt)
             label='drawing entry window open' if item['state']=='open' else 'upcoming drawing listed'
             start=datetime.fromisoformat(item['start']).astimezone(ZoneInfo(PACIFIC))
             end=datetime.fromisoformat(item['end']).astimezone(ZoneInfo(PACIFIC))
@@ -363,6 +370,46 @@ class Monitor:
                      f"Checked: {now.astimezone(ZoneInfo(PACIFIC)).strftime('%b %d, %Y %I:%M %p %Z')}\n\n"
                      'Review the drawing rules before entering. Walmart may automatically place and charge an order if you enter and are selected. The monitor does not enter for you.')
             await notifications.deliver_pending(stage,message)
+        if result['status']!='checked':
+            await self.check_walmart_reports(current,now)
+        self.checkpoint()
+
+    @staticmethod
+    def walmart_report_key(item):
+        game=item.get('game') or ('One Piece' if 'one piece' in item['name'].casefold() else 'Pokémon')
+        end=datetime.fromisoformat(item['end']).astimezone(timezone.utc).isoformat()
+        return f"{game}|{item['state']}|{end}"
+
+    async def check_walmart_reports(self,current,now):
+        health=current.setdefault('reports',{})
+        if now.timestamp()<health.get('nextCheckAt',0):
+            return
+        items,sources=await walmart_reports.check(now)
+        health.update(checkedAt=utc(),nextCheckAt=now.timestamp()+walmart_reports.INTERVAL_SECONDS,
+                      sources=sources,reportedDrawings=len(items))
+        if not self.once and notifications.activated():
+            for item in items:
+                end=datetime.fromisoformat(item['end'])
+                if end<=datetime.now(timezone.utc):
+                    continue
+                key=self.walmart_report_key(item)
+                stage=current.setdefault('reportReceipts',{}).setdefault(key,{})
+                for direct in current['products'].values():
+                    if direct.get('end') and self.walmart_report_key(direct)==key:
+                        for channel, receipt in direct.get('stages',{}).get(item['state'],{}).get('deliveries',{}).items():
+                            if receipt.get('accepted'):
+                                stage.setdefault('deliveries',{}).setdefault(channel,receipt)
+                pacific=ZoneInfo(PACIFIC)
+                timing=f"Reported close: {end.astimezone(pacific):%b %d, %I:%M %p %Z}"
+                if item['start']:
+                    start=datetime.fromisoformat(item['start']).astimezone(pacific)
+                    timing=f"Reported opening: {start:%b %d, %I:%M %p %Z}\n"+timing
+                label='reported open' if item['state']=='open' else 'reported upcoming'
+                message=(f"Walmart {item['game']} drawing — {label}\n\n{item['name']}\n{timing}\n"
+                         f"{item['url']}\n\nSource: {item['source']}\n"
+                         "Check Walmart for current entry details. If selected, Walmart may place and charge an order.")
+                await notifications.deliver_pending(stage,message)
+                self.checkpoint()
         self.checkpoint()
 
     async def check_cycle(self,context):
@@ -393,7 +440,7 @@ class Monitor:
                         'costcoCoverage':self.state.get('costcoCoverage',{}),
                         'costcoDiscovery':self.state.get('costcoDiscovery',{}),
                         'targetDiscovery':self.state.get('targetDiscovery',{}),
-                        'walmart':{key:value for key,value in self.state.get('walmartHub',{}).items() if key!='products'},
+                        'walmart':{key:value for key,value in self.state.get('walmartHub',{}).items() if key not in ('products','reportReceipts')},
                         'limitations':'Unrecognized, signed-out, challenged and rate-limited pages remain unverified; no bypass or automatic entry.',
                         'intervalSeconds':self.config.get('intervalSeconds',300)})
                     log.info('Cycle complete: %s',json.dumps(counts))
