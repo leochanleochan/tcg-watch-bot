@@ -46,6 +46,7 @@ class DiscoveryTests(unittest.TestCase):
 class CoverageTests(unittest.IsolatedAsyncioTestCase):
     def make_monitor(self):
         subject=monitor.Monitor.__new__(monitor.Monitor)
+        subject.config={}
         subject.catalog=[{'id':'123','retailer':'Costco'}]
         subject.state={'products':{'Costco:123':{'state':'blocked'}}}
         subject.once=False
@@ -164,6 +165,37 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
         subject.check_walmart=walmart;subject.discover=target
         await subject.check_cycle(None)
         self.assertEqual(events,['123','search','new-product','coverage','target','walmart'])
+
+    async def test_focused_costco_checks_are_sequential_and_spaced(self):
+        subject=self.make_monitor()
+        subject.config={'costcoItemDelaySeconds':10,'costcoDiscoveryEnabled':False}
+        subject.state['backoff']={}
+        subject.catalog.extend([{'id':'456','retailer':'Costco'},{'id':'789','retailer':'Costco'}])
+        calls=[]
+        async def process(context,product):
+            calls.append(product['id'])
+        async def pause(seconds):
+            calls.append(seconds)
+        subject.process=process
+        subject.check_costco_reports=AsyncMock(return_value={'456'})
+        subject.discover_costco=AsyncMock()
+        subject.report_costco_coverage=AsyncMock()
+        subject.discover=AsyncMock(return_value=[])
+        subject.check_walmart=AsyncMock()
+        with patch.object(monitor.asyncio,'sleep',side_effect=pause):
+            await subject.check_cycle(None)
+        self.assertEqual(calls,['456',10,'123',10,'789'])
+        subject.discover_costco.assert_not_called()
+
+    async def test_focused_restockd_report_prioritizes_without_sending(self):
+        subject=self.make_monitor()
+        subject.config={'costcoDiscoveryEnabled':False}
+        subject.catalog[0].update(url='https://www.costco.com/p/-/123',itemNumber='456')
+        reports=[{'id':'456'},{'id':'789'}]
+        with patch.object(monitor.costco_reports,'check',new_callable=AsyncMock,return_value=(reports,{})),patch.object(
+                monitor.notifications,'deliver_pending',new_callable=AsyncMock) as send:
+            self.assertEqual(await subject.check_costco_reports(),{'123'})
+        send.assert_not_awaited()
 
     async def test_later_search_pages_resume_after_per_cycle_budget(self):
         subject=self.make_monitor();subject.config={'products':subject.catalog}
