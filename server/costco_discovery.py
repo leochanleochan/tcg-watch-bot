@@ -4,9 +4,29 @@ from urllib.parse import urlparse, urlunparse,parse_qs,urlencode
 
 
 SEARCH_URL='https://www.costco.com/s?keyword=pokemon'
-SEARCH_URLS=[SEARCH_URL,'https://www.costco.com/s?keyword=pokemon+cards']
+ANNIVERSARY_KEYWORD='pokemon 30th anniversary'
+ANNIVERSARY_URL='https://www.costco.com/s?'+urlencode({'keyword':ANNIVERSARY_KEYWORD})
+SEARCH_URLS=[SEARCH_URL,'https://www.costco.com/s?keyword=pokemon+cards',ANNIVERSARY_URL]
 INTERVAL_SECONDS=300
 MAX_PAGES=6
+
+LINKS_JS=r'''anchors => anchors.map(a => ({
+    url: a.href,
+    name: a.innerText || a.getAttribute("aria-label") || a.querySelector("img")?.alt || "",
+    next: a.rel?.split(/\s+/).includes("next")
+}))'''
+
+
+async def suggestion_links(page):
+    from playwright.async_api import TimeoutError as BrowserTimeout
+
+    search=page.locator('input[aria-label="Search Costco"]:visible, input[placeholder="Search Costco"]:visible').first
+    try:
+        await search.fill(ANNIVERSARY_KEYWORD,timeout=1500)
+        await page.wait_for_timeout(1500)
+        return await page.locator('a[href]:visible').evaluate_all(LINKS_JS)
+    except BrowserTimeout:
+        return []
 
 
 def candidates(links,known):
@@ -15,7 +35,7 @@ def candidates(links,known):
     for link in links:
         parsed=urlparse(link.get('url',''))
         name=' '.join(link.get('name','').split())
-        if parsed.scheme!='https' or parsed.netloc!='www.costco.com':continue
+        if parsed.scheme!='https' or parsed.netloc not in ('costco.com','www.costco.com'):continue
         match=re.search(r'(?:/p/(?:.*/)?|\.product\.)(\d+)(?:\.html)?/?$',parsed.path)
         if not match or not re.search(r'pok[eé]mon',name,re.I):continue
         if not re.search(r'card|tcg|booster|trainer|tin|collection',name,re.I):continue

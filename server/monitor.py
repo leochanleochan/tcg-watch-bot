@@ -226,11 +226,13 @@ class Monitor:
                         status.update(state='blocked',reason='challenge')
                         pending.insert(0,url)
                         break
-                    links=await page.locator('a[href]').evaluate_all('(as)=>as.map(a=>({url:a.href,name:a.innerText||a.getAttribute("aria-label")||a.querySelector("img")?.alt||"",next:a.rel?.split(/\\s+/).includes("next")}))')
+                    links=await page.locator('a[href]').evaluate_all(costco_discovery.LINKS_JS)
                     # rel=next can be an icon with no accessible text.
                     pagination=[dict(link,name='Next') if link.get('next') else link for link in links]
                     for next_url in costco_discovery.next_pages(pagination,url):
                         if next_url not in visited and next_url not in pending:pending.append(next_url)
+                    if url==costco_discovery.ANNIVERSARY_URL:
+                        links.extend(await costco_discovery.suggestion_links(page))
                     seen_products=costco_discovery.candidates(links,set())
                     found+=len(seen_products)
                     products=costco_discovery.candidates(links,{p['id'] for p in self.catalog if p['retailer']=='Costco'})

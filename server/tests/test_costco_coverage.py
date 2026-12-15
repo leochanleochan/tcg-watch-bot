@@ -116,13 +116,16 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
             {'name':'Pokemon Trainer Box','url':'https://www.costco.com/p/-/new-box/4201053980'}])
         page.locator=Mock(side_effect=lambda selector:body if selector=='body' else links)
         context=Mock();context.new_page=AsyncMock(return_value=page)
-        with patch.object(monitor,'write_json') as save:
+        suggested={'name':'Pokémon TCG Day & Night Collection','url':'https://costco.com/p/-/4201063569'}
+        with patch.object(monitor,'write_json') as save, patch.object(
+                costco_discovery,'suggestion_links',new_callable=AsyncMock,return_value=[suggested]) as suggestions:
             await subject.discover_costco(context)
-            self.assertEqual(subject.catalog[-1]['id'],'4201053980')
+            self.assertEqual([p['id'] for p in subject.catalog[-2:]],['4201053980','4201063569'])
+            suggestions.assert_awaited_once()
             save.assert_called_once()
         self.assertNotIn('Costco:4201053980',subject.state['products'])
         self.assertEqual(subject.state['costcoDiscovery']['state'],'checked')
-        self.assertEqual(page.close.await_count,2)
+        self.assertEqual(page.close.await_count,len(costco_discovery.SEARCH_URLS))
 
     async def test_search_runs_in_next_five_minute_window(self):
         subject=self.make_monitor();subject.config={'products':subject.catalog}
@@ -133,13 +136,17 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
         links=Mock();links.evaluate_all=AsyncMock(return_value=[])
         page.locator=Mock(side_effect=lambda selector:body if selector=='body' else links)
         context=Mock();context.new_page=AsyncMock(return_value=page)
-        with patch.object(monitor.time,'time',return_value=1000):await subject.discover_costco(context)
+        with patch.object(monitor.time,'time',return_value=1000),patch.object(
+                costco_discovery,'suggestion_links',new_callable=AsyncMock,return_value=[]):
+            await subject.discover_costco(context)
         self.assertEqual(subject.state['costcoDiscovery']['nextCheckAt'],1200)
         self.assertEqual(subject.state['costcoDiscovery']['state'],'unverified')
         first_count=context.new_page.await_count
         with patch.object(monitor.time,'time',return_value=1100):await subject.discover_costco(context)
         self.assertEqual(context.new_page.await_count,first_count)
-        with patch.object(monitor.time,'time',return_value=1300):await subject.discover_costco(context)
+        with patch.object(monitor.time,'time',return_value=1300),patch.object(
+                costco_discovery,'suggestion_links',new_callable=AsyncMock,return_value=[]):
+            await subject.discover_costco(context)
         self.assertEqual(context.new_page.await_count,first_count*2)
 
     async def test_new_products_are_checked_same_cycle_before_other_discovery(self):
