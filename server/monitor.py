@@ -281,35 +281,60 @@ class Monitor:
         self.checkpoint()
 
     async def discover(self, context):
-        if self.state['backoff'].get('www.target.com',0)>time.time():return
+        status=self.state.setdefault('targetDiscovery',{})
+        if self.state['backoff'].get('www.target.com',0)>time.time():
+            status.update(state='deferred',reason='host_backoff',checkedAt=utc())
+            return []
+        if status.get('nextCheckAt',0)>time.time():return []
+        interval=max(900,int(self.config.get('targetDiscoveryIntervalSeconds',900)))
+        status.update(nextCheckAt=(int(time.time()//interval)+1)*interval,
+                      intervalSeconds=interval,games=['Pokemon TCG','One Piece TCG'],
+                      state='scanning',searches={},checkedAt=utc())
         known={p['id'] for p in self.catalog if p['retailer']=='Target'}
         candidates=[]
         for url in self.config.get('discoveryUrls',[]):
             page=await context.new_page()
             try:
                 response=await page.goto(url,wait_until='domcontentloaded',timeout=25000)
-                if response and response.status in (403,429):
+                if response and (response.status in (403,429) or response.status>=500):
                     self.state['backoff']['www.target.com']=time.time()+900
+                    status['searches'][url]={'state':'blocked','reason':f'http_{response.status}'}
                     break
                 await page.wait_for_timeout(2500)
-                links=await page.locator('a[href*="/p/"]').evaluate_all('(as)=>as.map(a=>({url:a.href,name:a.innerText||a.getAttribute("aria-label")||""}))')
+                text=await page.locator('body').inner_text()
+                if re.search(r'captcha|verify.*human|access denied|unusual traffic|robot check',text,re.I):
+                    self.state['backoff']['www.target.com']=time.time()+900
+                    status['searches'][url]={'state':'blocked','reason':'challenge'}
+                    break
+                links=await page.locator('a[href*="/p/"]').evaluate_all('(as)=>as.map(a=>({url:a.href,name:a.innerText||a.getAttribute("aria-label")||a.querySelector("img")?.alt||""}))')
+                eligible=0
                 for link in links:
                     parsed=urlparse(link['url']);match=re.search(r'/A-(\d+)',parsed.path)
-                    if parsed.hostname!='www.target.com' or not match:continue
+                    if parsed.scheme!='https' or parsed.netloc!='www.target.com' or not match:continue
                     id=match.group(1);name=link['name'].strip()
-                    if id in known or not re.search(r'pok[eé]mon|one piece',name,re.I):continue
-                    if not re.search(r'card game|tcg|booster|trainer box|premium collection|illustration box|knock out collection|ex box',name,re.I):continue
+                    if not re.search(r'pok[eé]mon|one piece',name,re.I):continue
+                    if not re.search(r'card game|trading card|tcg|booster|trainer box|collection|illustration box|ex box|\btins?\b|starter deck|double pack',name,re.I):continue
+                    eligible+=1
+                    if id in known:continue
                     known.add(id)
                     candidates.append({'id':id,'name':name[:200],'url':f'https://www.target.com/p/-/A-{id}',
                                        'retailer':'Target','candidate':True})
-            except Exception as e:log.info('Discovery unavailable (%s)',type(e).__name__)
+                status['searches'][url]={'state':'checked' if eligible else 'unverified','productLinks':eligible}
+            except Exception as e:
+                status['searches'][url]={'state':'error','reason':type(e).__name__}
+                log.info('Discovery unavailable (%s)',type(e).__name__)
             finally:await page.close()
         # Candidates are checked for product identity and marketplace seller before alerting.
-        self.catalog.extend(candidates[:20])
+        self.catalog.extend(candidates)
         if candidates:
             self.config['products']=self.catalog
             write_json(ROOT/'catalog.json',self.config)
-            log.info('Added %d discovery candidates',min(len(candidates),20))
+            log.info('Added %d discovery candidates',len(candidates))
+        statuses=[result['state'] for result in status['searches'].values()]
+        status.update(state='checked' if statuses and len(statuses)==len(self.config.get('discoveryUrls',[])) and all(s=='checked' for s in statuses) else 'limited',
+                      added=len(candidates),checkedAt=utc())
+        self.checkpoint()
+        return candidates
 
     async def check_walmart(self,context):
         if not self.config.get('walmartDrawHub'):return
@@ -346,8 +371,9 @@ class Monitor:
         # Check new links now instead of waiting another five minutes.
         await asyncio.gather(*(self.process(context,p) for p in added))
         await self.report_costco_coverage()
+        target_added=await self.discover(context)
+        await asyncio.gather(*(self.process(context,p) for p in target_added))
         await self.check_walmart(context)
-        await self.discover(context)
 
     async def run(self):
         from playwright.async_api import async_playwright
@@ -366,6 +392,7 @@ class Monitor:
                         'deliveryActivated':notifications.activated(),
                         'costcoCoverage':self.state.get('costcoCoverage',{}),
                         'costcoDiscovery':self.state.get('costcoDiscovery',{}),
+                        'targetDiscovery':self.state.get('targetDiscovery',{}),
                         'walmart':{key:value for key,value in self.state.get('walmartHub',{}).items() if key!='products'},
                         'limitations':'Unrecognized, signed-out, challenged and rate-limited pages remain unverified; no bypass or automatic entry.',
                         'intervalSeconds':self.config.get('intervalSeconds',300)})

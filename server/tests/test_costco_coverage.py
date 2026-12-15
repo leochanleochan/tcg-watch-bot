@@ -150,11 +150,13 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
             return [{'id':'new-product'}]
         async def coverage():events.append('coverage')
         async def walmart(context):events.append('walmart')
-        async def target(context):events.append('target')
+        async def target(context):
+            events.append('target')
+            return []
         subject.process=process;subject.discover_costco=search;subject.report_costco_coverage=coverage
         subject.check_walmart=walmart;subject.discover=target
         await subject.check_cycle(None)
-        self.assertEqual(events,['123','search','new-product','coverage','walmart','target'])
+        self.assertEqual(events,['123','search','new-product','coverage','target','walmart'])
 
     async def test_later_search_pages_resume_after_per_cycle_budget(self):
         subject=self.make_monitor();subject.config={'products':subject.catalog}

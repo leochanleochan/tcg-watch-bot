@@ -1,5 +1,5 @@
 [Unit]
-Description=Check public Target Pokemon drawing reports
+Description=Check public Target Pokemon and One Piece TCG drawing reports
 After=network-online.target
 Wants=network-online.target
 

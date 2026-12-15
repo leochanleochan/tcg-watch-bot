@@ -62,6 +62,23 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(reports.supporting_products(html),{'94827546'})
         self.assertEqual(reports.supporting_products(html.replace('st-open','st-closed')),set())
 
+    def test_one_piece_requires_target_open_drawing_and_unexpired_deadline(self):
+        html=('<h1>Buying Windows</h1><article class="wcard st-open g-onepiece"><span>One Piece</span>'
+              '<h3>Target</h3><p class="wcard-what">One Piece Illustration Box IB-10</p>'
+              '<p>Entries are open now. Closes Wed, Dec 16, 10:00 AM CT</p>'
+              '<a href="https://www.target.com/p/-/A-1012438501">Enter drawing</a></article>')
+        found=reports.parse_one_piece_reports(html,NOW)
+        self.assertEqual(len(found),1)
+        self.assertEqual(found[0]['game'],'One Piece TCG')
+        self.assertIn('ONE PIECE TCG',reports.message(found[0]))
+        for change in [html.replace('st-open','st-closed'),html.replace('<h3>Target</h3>','<h3>Walmart</h3>'),
+                       html.replace('Dec 16','Dec 14'),html.replace('10:00 AM CT','10:00 AM')]:
+            self.assertEqual(reports.parse_one_piece_reports(change,NOW),[])
+
+    def test_one_piece_source_can_report_none_without_reusing_other_games(self):
+        html='<h1>Buying Windows</h1><p>Nothing open for One Piece right now.</p>'
+        self.assertEqual(reports.parse_one_piece_reports(html,NOW),[])
+
 
 class SendingTests(unittest.IsolatedAsyncioTestCase):
     async def test_saved_manual_receipts_prevent_repeat_and_failed_channel_retries(self):

@@ -18,6 +18,7 @@ ROOT=Path(__file__).resolve().parent
 PRIVATE=ROOT/'.private'
 SOURCE='https://rincontcg.app/drops/target'
 SUPPORT='https://printedprice.com/windows?game=pokemon'
+ONE_PIECE_SOURCE='https://printedprice.com/windows?game=onepiece'
 log=logging.getLogger('target-reports')
 VOID={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
 
@@ -111,6 +112,28 @@ def supporting_products(html):
     return items
 
 
+def parse_one_piece_reports(html,now):
+    root=Document(html).root
+    if not any(n.tag=='h1' and n.text().strip()=='Buying Windows' for n in root.walk()):
+        raise ValueError('One Piece report page structure not recognized')
+    results=[]
+    for card in root.walk():
+        if card.tag!='article' or 'st-open' not in card.attrs.get('class','').split():continue
+        nodes=list(card.walk());text=card.text()
+        if not re.search(r'One Piece',text,re.I) or not re.search(r'drawing|entries are open',text,re.I):continue
+        if not any(n.tag=='h3' and n.text().strip()=='Target' for n in nodes):continue
+        item=next((product_id(n.attrs.get('href','')) for n in nodes if n.tag=='a' and product_id(n.attrs.get('href',''))),None)
+        end=closing_time(text,now)
+        heading=next((n for n in nodes if 'wcard-what' in n.attrs.get('class','').split()),None)
+        if not item or not end or heading is None:continue
+        price=re.search(r'\$\d[\d,]*(?:\.\d{2})?',text)
+        results.append({'id':item,'name':' '.join(heading.text().split())[:200],
+                        'url':'https://www.target.com/p/-/A-'+item,'deadline':end.isoformat(),
+                        'price':price.group(0) if price else 'Not confirmed',
+                        'source':ONE_PIECE_SOURCE,'game':'One Piece TCG'})
+    return results
+
+
 class SameHostRedirects(HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
         if urlparse(newurl).scheme!='https' or urlparse(newurl).netloc!=urlparse(req.full_url).netloc:
@@ -134,7 +157,8 @@ def save(path,data):
 
 def message(report):
     end=datetime.fromisoformat(report['deadline']).astimezone(ZoneInfo('America/Los_Angeles'))
-    return ('TARGET POKEMON DRAWING - REPORTED OPEN\n\n'+report['name']+
+    game='ONE PIECE TCG' if report.get('game')=='One Piece TCG' else 'POKEMON TCG'
+    return ('TARGET '+game+' DRAWING - REPORTED OPEN\n\n'+report['name']+
             '\nReported price: '+report['price']+'\nReported deadline: '+end.strftime('%b %d, %Y at %I:%M %p %Z')+
             '\n\n'+report['url']+'\n\nSource: '+report['source']+
             '\n\nReported by a public drawing tracker; an enabled entry button has not been independently verified. '
@@ -157,6 +181,12 @@ async def check(send=True):
         support=supporting_products(await asyncio.to_thread(fetch,SUPPORT))
         health['sources'][SUPPORT]={'status':'checked','supportingProducts':len(support)}
     except Exception as error:health['sources'][SUPPORT]={'status':'unavailable','reason':type(error).__name__}
+    try:
+        one_piece=parse_one_piece_reports(await asyncio.to_thread(fetch,ONE_PIECE_SOURCE),now)
+        reports.extend(one_piece)
+        health['sources'][ONE_PIECE_SOURCE]={'status':'checked','reportedOpen':len(one_piece),
+                                           'scope':'Target drawing cards with explicit closing times'}
+    except Exception as error:health['sources'][ONE_PIECE_SOURCE]={'status':'unavailable','reason':type(error).__name__}
     for report in reports:
         key='Target:'+report['id']+':'+report['deadline']
         event=state['events'].setdefault(key,{'firstReportedAt':now.isoformat()})
@@ -165,7 +195,9 @@ async def check(send=True):
             await notifications.deliver_pending(event,message(report))
         save(path,state)
     health['reportedOpen']=len(reports)
-    health['status']='checked' if health['sources'][SOURCE]['status']=='checked' else 'unavailable'
+    primary=[health['sources'][source]['status'] for source in [SOURCE,ONE_PIECE_SOURCE]]
+    health['status']='checked' if all(s=='checked' for s in primary) else 'limited' if 'checked' in primary else 'unavailable'
+    health['games']=['Pokemon TCG','One Piece TCG']
     health['deliveryErrors']={key:event['deliveryErrors'] for key,event in state['events'].items() if event.get('deliveryErrors') and event.get('deadline','')>now.isoformat()}
     state['lastRunAt']=now.isoformat();save(path,state)
     save(ROOT/'target-reports-health.json',health)

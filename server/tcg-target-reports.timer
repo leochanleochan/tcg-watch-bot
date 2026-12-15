@@ -1,5 +1,5 @@
 [Unit]
-Description=Check Target Pokemon drawing reports every fifteen minutes
+Description=Check Target Pokemon and One Piece TCG drawing reports every fifteen minutes
 
 [Timer]
 OnCalendar=*-*-* *:00,15,30,45:00
