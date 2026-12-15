@@ -1,8 +1,8 @@
 [Unit]
-Description=Check Target Pokemon and One Piece TCG drawing reports every fifteen minutes
+Description=Check Target Pokemon and One Piece TCG drawing reports every ten minutes
 
 [Timer]
-OnCalendar=*-*-* *:00,15,30,45:00
+OnCalendar=*-*-* *:00,10,20,30,40,50:00
 Persistent=true
 AccuracySec=1s
 Unit=tcg-target-reports.service

@@ -142,7 +142,7 @@ class SameHostRedirects(HTTPRedirectHandler):
 
 
 def fetch(url):
-    request=Request(url,headers={'User-Agent':'TCGWatch/1.0 (public drawing reports; checks every 15 minutes)',
+    request=Request(url,headers={'User-Agent':'TCGWatch/1.0 (public drawing reports)',
                                  'Cache-Control':'no-cache'})
     with build_opener(SameHostRedirects()).open(request,timeout=25) as response:
         data=response.read(2_000_001)
@@ -170,7 +170,7 @@ async def check(send=True):
     path=PRIVATE/'target-drawing-reports.json'
     # A damaged receipt store must not silently reset and resend every event.
     state=json.loads(path.read_text()) if path.exists() else {'events':{}}
-    health={'checkedAt':now.isoformat(),'intervalSeconds':900,'sources':{},'reportedOpen':0,
+    health={'checkedAt':now.isoformat(),'intervalSeconds':600,'sources':{},'reportedOpen':0,
             'directTargetVerification':False,'deliveryActivated':notifications.activated()}
     reports=[];support=set()
     try:

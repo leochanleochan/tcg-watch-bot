@@ -298,7 +298,7 @@ class Monitor:
             status.update(state='deferred',reason='host_backoff',checkedAt=utc())
             return []
         if status.get('nextCheckAt',0)>time.time():return []
-        interval=max(900,int(self.config.get('targetDiscoveryIntervalSeconds',900)))
+        interval=max(600,int(self.config.get('targetDiscoveryIntervalSeconds',600)))
         status.update(nextCheckAt=(int(time.time()//interval)+1)*interval,
                       intervalSeconds=interval,games=['Pokemon TCG','One Piece TCG'],
                       state='scanning',searches={},checkedAt=utc())

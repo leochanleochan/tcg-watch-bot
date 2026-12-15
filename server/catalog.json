@@ -1,6 +1,6 @@
 {
   "intervalSeconds": 300,
-  "targetDiscoveryIntervalSeconds": 900,
+  "targetDiscoveryIntervalSeconds": 600,
   "discoveryUrls": [
     "https://www.target.com/s?searchTerm=pokemon+trading+cards",
     "https://www.target.com/s?searchTerm=one+piece+trading+cards"

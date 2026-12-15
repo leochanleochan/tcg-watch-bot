@@ -33,19 +33,19 @@ class TargetDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(monitor.time,'time',return_value=1000),patch.object(monitor,'write_json'):
             added=await subject.discover(context)
         self.assertEqual([p['id'] for p in added],['100','200'])
-        self.assertEqual(subject.state['targetDiscovery']['intervalSeconds'],900)
+        self.assertEqual(subject.state['targetDiscovery']['intervalSeconds'],600)
         self.assertEqual(subject.state['targetDiscovery']['state'],'checked')
         self.assertEqual(len(subject.state['targetDiscovery']['searches']),2)
         self.assertEqual(subject.state['products'],{})
 
-    async def test_skips_repeating_search_until_next_fifteen_minute_window(self):
+    async def test_skips_repeating_search_until_next_ten_minute_window(self):
         subject=self.subject()
         page=self.page([]);context=Mock();context.new_page=AsyncMock(return_value=page)
         with patch.object(monitor.time,'time',return_value=1000):await subject.discover(context)
         self.assertEqual(context.new_page.await_count,2)
-        with patch.object(monitor.time,'time',return_value=1500):await subject.discover(context)
+        with patch.object(monitor.time,'time',return_value=1100):await subject.discover(context)
         self.assertEqual(context.new_page.await_count,2)
-        with patch.object(monitor.time,'time',return_value=1900):await subject.discover(context)
+        with patch.object(monitor.time,'time',return_value=1300):await subject.discover(context)
         self.assertEqual(context.new_page.await_count,4)
         self.assertEqual(subject.state['targetDiscovery']['state'],'limited')
 

@@ -3,7 +3,7 @@ import re
 from urllib.parse import urlparse
 
 URL = 'https://p-bandai.com/us/category/card-games'
-INTERVAL_SECONDS = 900
+INTERVAL_SECONDS = 300
 AVAILABLE = 'label[for="productStatuses_On"]'
 CARD_LINKS = 'a.c-product__link[href^="/us/item/"]'
 

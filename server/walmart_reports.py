@@ -12,7 +12,7 @@ SOURCES = {
     'https://printedprice.com/windows?game=pokemon': 'Pokémon',
     'https://printedprice.com/windows?game=onepiece': 'One Piece',
 }
-INTERVAL_SECONDS = 900
+INTERVAL_SECONDS = 600
 
 
 def parse_reports(html, source, now):
