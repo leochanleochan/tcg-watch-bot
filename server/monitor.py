@@ -426,8 +426,9 @@ class Monitor:
     async def check_costco_reports(self):
         now=datetime.now(timezone.utc)
         health=self.state.setdefault('costcoReports',{})
+        verify=self.config.get('costcoVerifyReports',True)
         if now.timestamp()<health.get('nextCheckAt',0):
-            return set(health.get('priorityProductIds',[]))
+            return set(health.get('priorityProductIds',[])) if verify else set()
         reports,sources=await costco_reports.check(now)
         watched={}
         focused=(self.config.get('costcoReportTriggeredOnly',False) or
@@ -443,11 +444,12 @@ class Monitor:
             reports=[report for report in reports if report['id'] in watched]
         health.update(checkedAt=utc(),nextCheckAt=now.timestamp()+costco_reports.INTERVAL_SECONDS,
                       sources=sources,reportedQueues=len(reports))
-        if focused:
+        if focused and verify:
             priorities={watched[report['id']] for report in reports}
             health['priorityProductIds']=sorted(priorities)
             self.checkpoint()
             return priorities
+        health['priorityProductIds']=[]
         receipts=self.state.setdefault('costcoReportReceipts',{})
         # Keep the retry history longer than the report freshness window.
         for key,event in list(receipts.items()):
@@ -465,9 +467,9 @@ class Monitor:
                     for channel,receipt in direct.get('deliveries',{}).items():
                         if receipt.get('accepted'):
                             event.setdefault('deliveries',{}).setdefault(channel,receipt)
-                message=(f"Costco Pokémon queue — reported by Restockd\n\n{report['name']}\n"
+                message=(f"Costco Pokémon queue — reported open by Restockd\n\n{report['name']}\n"
                          f"{report['url']}\n\nCheck Costco for current queue and stock status.\n"
-                         f"Source: {costco_reports.FEED}")
+                         f"Source: {report.get('source',costco_reports.FEED)}")
                 await notifications.deliver_pending(event,message)
                 self.checkpoint()
         self.checkpoint()
@@ -507,7 +509,8 @@ class Monitor:
             if report_triggered:
                 reported=await self.check_costco_reports()
                 costco=[p for p in costco if p['id'] in reported]
-                self.state['costcoCoverage']={'state':'report_triggered'}
+                self.state['costcoCoverage']={'state':'report_triggered' if self.config.get(
+                    'costcoVerifyReports',True) else 'restockd_only'}
             elif not self.config.get('costcoDiscoveryEnabled',True):
                 priorities=await self.check_costco_reports()
                 costco.sort(key=lambda p:p['id'] not in priorities)

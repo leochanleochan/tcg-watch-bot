@@ -215,6 +215,24 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
         subject.discover_costco.assert_not_called()
         subject.report_costco_coverage.assert_not_called()
 
+    async def test_restockd_only_mode_sends_matching_report_without_direct_check(self):
+        subject=self.make_monitor()
+        subject.config={'costcoReportTriggeredOnly':True,'costcoVerifyReports':False}
+        subject.catalog[0].update(url='https://www.costco.com/p/-/123',itemNumber='456')
+        report={'id':'456','name':'Costco Pokémon','url':'https://www.costco.com/p/-/456',
+                'posted':monitor.datetime.now(monitor.timezone.utc),'source':'https://restockd.app/pokemon-news'}
+        subject.process=AsyncMock()
+        subject.discover=AsyncMock(return_value=[])
+        subject.check_walmart=AsyncMock()
+        with patch.object(monitor.costco_reports,'check',new_callable=AsyncMock,return_value=([report],{})),patch.object(
+                monitor.notifications,'activated',return_value=True),patch.object(
+                monitor.notifications,'deliver_pending',new_callable=AsyncMock) as send:
+            await subject.check_cycle(None)
+        subject.process.assert_not_awaited()
+        send.assert_awaited_once()
+        self.assertIn('reported open by Restockd',send.await_args.args[1])
+        self.assertIn(report['source'],send.await_args.args[1])
+
     async def test_later_search_pages_resume_after_per_cycle_budget(self):
         subject=self.make_monitor();subject.config={'products':subject.catalog}
         subject.state['backoff']={}

@@ -64,7 +64,10 @@ def parse_reports(html, now):
 async def check(now):
     async def read(source):
         try:
-            return parse_reports(await asyncio.to_thread(fetch, source), now), 'checked'
+            reports = parse_reports(await asyncio.to_thread(fetch, source), now)
+            for report in reports.values():
+                report['source'] = source
+            return reports, 'checked'
         except Exception as error:
             return {}, type(error).__name__
 
