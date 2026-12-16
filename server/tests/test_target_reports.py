@@ -92,11 +92,13 @@ class SendingTests(unittest.IsolatedAsyncioTestCase):
             path.write_text(json.dumps({'events':{key:{'deliveries':{'signal':{'accepted':True}}}}}))
             discord=Mock();discord.deliver.side_effect=[RuntimeError('offline'),None]
             signal=Mock()
-            with patch.object(reports,'ROOT',root),patch.object(reports,'PRIVATE',private),\
+            with patch.object(reports,'datetime',wraps=datetime) as clock,\
+                 patch.object(reports,'ROOT',root),patch.object(reports,'PRIVATE',private),\
                  patch.object(reports,'fetch',return_value='fixture'),patch.object(reports,'parse_reports',return_value=[item]),\
                  patch.object(reports,'supporting_products',return_value=set()),\
                  patch.object(reports.notifications,'activated',return_value=True),\
                  patch.object(reports.notifications,'clients',return_value={'signal':signal,'discord':discord}):
+                clock.now.return_value=NOW
                 await reports.check();await reports.check();await reports.check()
             signal.deliver.assert_not_called()
             self.assertEqual(discord.deliver.call_count,2)

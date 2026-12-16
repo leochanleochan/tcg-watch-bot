@@ -32,6 +32,8 @@ Signal and Discord retain independent delivery status per event. If one fails, t
 
 ## Walmart drawings
 
+Enable the Walmart reminder by installing `tcg-walmart-reminders.service` and `tcg-walmart-reminders.timer` in `~/.config/systemd/user/`, running `systemctl --user daemon-reload`, and enabling it with `systemctl --user enable --now tcg-walmart-reminders.timer`. The timer sends one reminder per entry window to Discord and Signal, starting 30 minutes before entries open. A reminder can only be sent once a source has provided a start and end time.
+
 When the official hub is blocked or unreadable, the server checks public Walmart drawing reports from Rincon TCG and Printed Price about every 10 minutes. Alerts label the source and reported status, and require a current entry window. The fallback groups reports by game, closing time, and stage, with a separate receipt for each channel. The Target drawing timer and Walmart fallback run on the server. Source freshness and coverage vary, so some drawings may be missed.
 
 The public `https://www.walmart.com/shop/collectibles/draw` hub is checked each cycle for Pokémon and One Piece TCG. A validated future entry window generates an upcoming-drawing alert; its opening generates a separate entry-open alert. Each stage and destination retains its own delivery receipt. Closed sections, past windows, results dates and unrelated collectibles do not trigger alerts. Missing time zones and human-verification pages remain unverified; rate limits and challenges back off for 15 minutes. No entry buttons, verification challenges, payment fields or checkout actions are automated. Walmart drawing entry can authorize an automatic purchase if selected; the monitor never submits entries.

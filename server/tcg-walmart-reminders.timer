@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for Walmart reminders due 30 minutes before entry opens
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

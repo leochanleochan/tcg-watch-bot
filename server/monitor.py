@@ -396,8 +396,15 @@ class Monitor:
         if now.timestamp()<health.get('nextCheckAt',0):
             return
         items,sources=await walmart_reports.check(now)
+        if all(status=='checked' for status in sources.values()):
+            current['reminderCandidates']=[item for item in items if item['state']=='upcoming']
+        elif items:
+            pending={self.walmart_report_key(item):item for item in current.get('reminderCandidates',[])}
+            pending.update({self.walmart_report_key(item):item for item in items if item['state']=='upcoming'})
+            current['reminderCandidates']=[item for item in pending.values() if datetime.fromisoformat(item['start'])>now]
         health.update(checkedAt=utc(),nextCheckAt=now.timestamp()+walmart_reports.INTERVAL_SECONDS,
                       sources=sources,reportedDrawings=len(items))
+        self.checkpoint()
         if not self.once and notifications.activated():
             for item in items:
                 end=datetime.fromisoformat(item['end'])

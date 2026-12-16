@@ -1,0 +1,10 @@
+[Unit]
+Description=Send Walmart TCG drawing reminders
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/apps/pokemon-tcg-watch
+ExecStart=%h/apps/pokemon-tcg-watch/.venv/bin/python walmart_reminders.py
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=90
